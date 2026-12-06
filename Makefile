@@ -17,6 +17,9 @@ SRC_ENGINE = \
 
 OBJ_ENGINE = $(SRC_ENGINE:.c=.o)
 
+ALL_OBJS = $(OBJ_ENGINE) engine/src/main.o engine/tests/test_engine.o
+DEPFILES = $(ALL_OBJS:.o=.d)
+
 all: bin/soliton bin/test_engine symlink
 
 bin/soliton: $(OBJ_ENGINE) engine/src/main.o | bin
@@ -32,7 +35,7 @@ bin:
 	@mkdir -p bin
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 test: bin/test_engine
 	@./bin/test_engine
@@ -49,6 +52,8 @@ verify: test
 	@python3 tools/verify_clean.py
 
 clean:
-	rm -rf bin $(OBJ_ENGINE) engine/src/main.o engine/tests/test_engine.o
+	rm -rf bin $(ALL_OBJS) $(DEPFILES)
+
+-include $(DEPFILES)
 
 .PHONY: all test bench demo verify clean symlink
