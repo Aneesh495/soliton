@@ -1,0 +1,29 @@
+name: Native verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and verify
+        run: make -j2 all verify
+      - name: Check batch evaluation exit status and output
+        shell: bash
+        run: |
+          test "$(bin/soliton -e '1+2')" = 3
+          status=0
+          bin/soliton -e no_such_name > "$RUNNER_TEMP/soliton.stdout" 2> "$RUNNER_TEMP/soliton.stderr" || status=$?
+          test "$status" = 1
+          test ! -s "$RUNNER_TEMP/soliton.stdout"
+          test "$(cat "$RUNNER_TEMP/soliton.stderr")" = "'value"
