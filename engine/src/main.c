@@ -98,11 +98,16 @@ int main(int argc, char** argv) {
     
     if (eval_expr) {
         K res = q_eval_string(global_env, eval_expr);
-        print_k(res);
+        const int failed = res && res->t == XE_ERR;
+        if (failed) {
+            fprintf(stderr, "'%s\n", res->s);
+        } else {
+            print_k(res);
+        }
         r0(res);
         env_free(global_env);
         k_mem_cleanup();
-        return 0;
+        return failed;
     }
     
     if (script_file) {
