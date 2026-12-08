@@ -79,22 +79,32 @@ static void print_k(K x) {
 }
 
 int main(int argc, char** argv) {
-    k_mem_init();
-    Env* global_env = env_new(NULL);
-    
     int port = 0;
     const char* script_file = NULL;
     const char* eval_expr = NULL;
     
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
-            port = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
-            eval_expr = argv[++i];
-        } else if (argv[i][0] != '-') {
+        if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "-e") == 0) {
+            const char* option = argv[i];
+            if (++i == argc) {
+                fprintf(stderr, "Missing argument for %s\n", option);
+                return 2;
+            }
+            if (strcmp(option, "-p") == 0) {
+                port = atoi(argv[i]);
+            } else {
+                eval_expr = argv[i];
+            }
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            return 2;
+        } else {
             script_file = argv[i];
         }
     }
+
+    k_mem_init();
+    Env* global_env = env_new(NULL);
     
     if (eval_expr) {
         K res = q_eval_string(global_env, eval_expr);
