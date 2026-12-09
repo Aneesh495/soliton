@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - name: Build and verify
         run: make -j2 all verify
+      - name: Verify mathematical checks under optimized Python
+        run: python3 -O scripts/run_tests.py
       - name: Check batch evaluation exit status and output
         shell: bash
         run: |

@@ -9,6 +9,10 @@ import os
 import sys
 import subprocess
 
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
 def test_c_engine():
     print("[1/5] Running Native C Engine Verification Suite...")
     engine_bin = os.path.join(os.path.dirname(__file__), "..", "bin", "test_engine")
@@ -45,10 +49,10 @@ def test_almgren_chriss_analytical():
     holdings[-1] = 0.0
     trades = [holdings[j] - holdings[j+1] for j in range(N)]
     
-    assert abs(holdings[0] - X0) < 1e-6, "Initial position must match X0"
-    assert abs(holdings[-1] - 0.0) < 1e-6, "Terminal position must be zero"
-    assert abs(sum(trades) - X0) < 1e-6, "Sum of trades must liquidate total shares"
-    assert all(t > 0 for t in trades), "Trades must be strictly positive (monotonic liquidation)"
+    require(abs(holdings[0] - X0) < 1e-6, "Initial position must match X0")
+    require(abs(holdings[-1] - 0.0) < 1e-6, "Terminal position must be zero")
+    require(abs(sum(trades) - X0) < 1e-6, "Sum of trades must liquidate total shares")
+    require(all(t > 0 for t in trades), "Trades must be strictly positive (monotonic liquidation)")
     print("  PASS: Almgren-Chriss trajectory verified against hyperbolic solution.")
 
 def test_hawkes_branching_ratio():
@@ -68,7 +72,7 @@ def test_hawkes_branching_ratio():
     lambda2 = (tr / 2.0) - disc
     spectral_radius = max(abs(lambda1), abs(lambda2))
     
-    assert spectral_radius < 1.0, f"Branching ratio spectral radius {spectral_radius} must be < 1.0 for subcritical stationarity"
+    require(spectral_radius < 1.0, f"Branching ratio spectral radius {spectral_radius} must be < 1.0 for subcritical stationarity")
     print(f"  PASS: Hawkes stability verified (spectral radius = {spectral_radius:.4f} < 1.0).")
 
 def test_vpin_and_microprice():
@@ -84,8 +88,8 @@ def test_vpin_and_microprice():
     mid = 0.5 * (best_bid + best_ask) # 150.025
     micro_price = mid + (0.5 * imb * spread) # 150.025 + 0.5 * 0.5 * 0.05 = 150.0375
     
-    assert best_bid < micro_price < best_ask, "Micro-price must lie strictly between best bid and ask"
-    assert micro_price > mid, "Micro-price must skew towards ask when bid volume exceeds ask volume"
+    require(best_bid < micro_price < best_ask, "Micro-price must lie strictly between best bid and ask")
+    require(micro_price > mid, "Micro-price must skew towards ask when bid volume exceeds ask volume")
     print(f"  PASS: Stoikov micro-price verified (micro = {micro_price:.4f}, mid = {mid:.4f}).")
 
 def test_zero_em_dashes():
