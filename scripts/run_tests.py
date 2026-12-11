@@ -16,8 +16,7 @@ def require(condition, message):
 def test_c_engine():
     print("[1/5] Running Native C Engine Verification Suite...")
     engine_bin = os.path.join(os.path.dirname(__file__), "..", "bin", "test_engine")
-    if not os.path.exists(engine_bin):
-        subprocess.check_call(["make", "bin/test_engine"], cwd=os.path.join(os.path.dirname(__file__), ".."))
+    subprocess.check_call(["make", "bin/test_engine"], cwd=os.path.join(os.path.dirname(__file__), ".."))
     res = subprocess.run([engine_bin], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if res.returncode != 0:
         print("Engine test failed:\n", res.stderr)
