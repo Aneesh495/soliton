@@ -29,3 +29,18 @@ jobs:
           test "$status" = 1
           test ! -s "$RUNNER_TEMP/soliton.stdout"
           test "$(cat "$RUNNER_TEMP/soliton.stderr")" = "'value"
+      - name: Reject malformed port arguments before starting
+        shell: bash
+        run: |
+          for port in -1 nonsense 12junk 65536 999999999999999999999; do
+            status=0
+            bin/soliton -p "$port" </dev/null > "$RUNNER_TEMP/soliton.stdout" 2> "$RUNNER_TEMP/soliton.stderr" || status=$?
+            if [[ "$status" != 2 ]]; then
+              printf 'Expected exit 2 for port %s, got %s\n' "$port" "$status" >&2
+              exit 1
+            fi
+            test ! -s "$RUNNER_TEMP/soliton.stdout"
+            grep -Fx 'Invalid port: expected an integer from 0 to 65535' "$RUNNER_TEMP/soliton.stderr"
+          done
+          test "$(bin/soliton -p 0 -e '1+2')" = 3
+          test "$(bin/soliton -p 65535 -e '1+2')" = 3
