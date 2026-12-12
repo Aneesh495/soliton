@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -91,7 +92,16 @@ int main(int argc, char** argv) {
                 return 2;
             }
             if (strcmp(option, "-p") == 0) {
-                port = atoi(argv[i]);
+                char *end;
+                const char *arg = argv[i];
+                errno = 0;
+                long value = strtol(arg, &end, 10);
+                if (arg[0] < '0' || arg[0] > '9' || *end ||
+                    errno == ERANGE || value < 0 || value > 65535) {
+                    fprintf(stderr, "Invalid port: expected an integer from 0 to 65535\n");
+                    return 2;
+                }
+                port = (int)value;
             } else {
                 eval_expr = argv[i];
             }
