@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - name: Build and verify
         run: make -j2 all verify
+      - name: Check synthetic CSV fixtures
+        run: python3 -m unittest discover -s tools -p 'test_synthetic_feed.py'
       - name: Verify mathematical checks under optimized Python
         run: python3 -O scripts/run_tests.py
       - name: Check batch evaluation exit status and output
