@@ -13,6 +13,11 @@ import math
 import random
 import csv
 
+CSV_FIELDS = (
+    "time_nanos", "sym", "price", "size", "side",
+    "bestBid", "bestAsk", "midPrice",
+)
+
 def pack_ipc_header(payload_len, msg_type=0):
     """
     Format 8-byte kdb+ v3 IPC header:
@@ -89,8 +94,8 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
     
     if output_csv:
         os.makedirs(os.path.dirname(os.path.abspath(output_csv)), exist_ok=True)
-        with open(output_csv, "w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=list(events[0].keys()))
+        with open(output_csv, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             writer.writeheader()
             writer.writerows(events)
         print(f"Successfully saved {num_events} records to {output_csv}")
