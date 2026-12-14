@@ -32,6 +32,8 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
     Dimension 0: Buy order arrivals
     Dimension 1: Sell order arrivals
     """
+    if num_events < 0:
+        raise ValueError("num_events must be non-negative")
     print(f"Generating {num_events} high-frequency market events...")
     
     # Hawkes parameters

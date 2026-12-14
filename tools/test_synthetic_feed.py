@@ -21,6 +21,16 @@ class SyntheticFeedCsvTest(unittest.TestCase):
                 self.assertEqual(reader.fieldnames, self.fields)
                 self.assertEqual(list(reader), [])
 
+    def test_negative_count_does_not_overwrite_existing_fixture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ticks.csv"
+            path.write_bytes(b"existing fixture")
+            try:
+                with self.assertRaisesRegex(ValueError, "non-negative"):
+                    generate_synthetic_data(num_events=-1, output_csv=path)
+            finally:
+                self.assertEqual(path.read_bytes(), b"existing fixture")
+
     def test_nonempty_output_keeps_the_same_order_and_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "one.csv"
