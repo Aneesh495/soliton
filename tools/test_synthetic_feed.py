@@ -41,3 +41,16 @@ class SyntheticFeedCsvTest(unittest.TestCase):
                 self.assertEqual(list(reader), [
                     {key: str(event[key]) for key in self.fields},
                 ])
+
+    def test_seed_replays_exact_csv_without_consuming_global_random_state(self):
+        import random
+        state = random.getstate()
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "one.csv"
+            second = Path(directory) / "two.csv"
+            a = generate_synthetic_data(num_events=32, output_csv=first, seed=17)
+            b = generate_synthetic_data(num_events=32, output_csv=second, seed=17)
+            self.assertEqual(random.getstate(), state)
+            self.assertEqual(a, b)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertNotEqual(a, generate_synthetic_data(num_events=32, seed=18))

@@ -130,6 +130,9 @@ In another terminal, stream synthetic market events into the running tickerplant
 python3 tools/synthetic_feed.py --stream
 ```
 
+For repeatable offline fixtures, run `python3 tools/synthetic_feed.py --seed 17`.
+Use the same Python version, seed, and generator options to reproduce the CSV.
+
 ---
 
 ## Documentation

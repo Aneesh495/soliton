@@ -4,7 +4,7 @@ Soliton Synthetic Microstructure Feed Generator
 Simulates realistic L2/L3 limit order book events and streaming trades over kdb+ v3 IPC.
 """
 
-import sys
+import argparse
 import os
 import struct
 import socket
@@ -26,7 +26,7 @@ def pack_ipc_header(payload_len, msg_type=0):
     total_len = payload_len + 8
     return struct.pack("<BBBB I", 1, msg_type, 0, 0, total_len)
 
-def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=None):
+def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=None, *, seed=None):
     """
     Generate synthetic order flow governed by a 2D Hawkes self/cross-exciting process.
     Dimension 0: Buy order arrivals
@@ -34,6 +34,7 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
     """
     if num_events < 0:
         raise ValueError("num_events must be non-negative")
+    rng = random if seed is None else random.Random(seed)
     print(f"Generating {num_events} high-frequency market events...")
     
     # Hawkes parameters
@@ -55,7 +56,7 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
         lambda1 = mu[1] + alpha[1][0] * r_state[1][0] + alpha[1][1] * r_state[1][1]
         total_lambda = max(1.0, lambda0 + lambda1)
         
-        dt = random.expovariate(total_lambda)
+        dt = rng.expovariate(total_lambda)
         t += dt
         
         # Decay recursive state
@@ -65,7 +66,7 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
         
         # Decide which channel fired
         prob_buy = lambda0 / total_lambda
-        is_buy = random.random() < prob_buy
+        is_buy = rng.random() < prob_buy
         fired_type = 0 if is_buy else 1
         
         # Increment jump
@@ -73,13 +74,13 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
             r_state[d][fired_type] += 1.0
             
         # Price drift and micro-movement
-        price_shock = (0.01 if is_buy else -0.01) * random.choice([0, 1, 1, 2])
+        price_shock = (0.01 if is_buy else -0.01) * rng.choice([0, 1, 1, 2])
         mid = max(10.0, mid + price_shock)
         
         best_bid = round(mid - 0.5 * spread, 2)
         best_ask = round(mid + 0.5 * spread, 2)
         
-        trade_size = random.choice([100, 200, 300, 500, 1000])
+        trade_size = rng.choice([100, 200, 300, 500, 1000])
         trade_price = best_ask if is_buy else best_bid
         side_str = "buy" if is_buy else "sell"
         
@@ -127,9 +128,13 @@ def stream_to_ipc_server(events, host="127.0.0.1", port=5001):
         print(f"Could not connect to {host}:{port}. Run './bin/soliton -p {port}' first.")
 
 def main():
+    parser = argparse.ArgumentParser(description="Generate synthetic Soliton market events.")
+    parser.add_argument("--seed", type=int, help="Replay the same synthetic feed with this seed")
+    parser.add_argument("--stream", action="store_true", help="Also send events to the local tickerplant")
+    args = parser.parse_args()
     csv_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_ticks.csv")
-    events = generate_synthetic_data(num_events=5000, output_csv=csv_path)
-    if "--stream" in sys.argv:
+    events = generate_synthetic_data(num_events=5000, output_csv=csv_path, seed=args.seed)
+    if args.stream:
         stream_to_ipc_server(events)
 
 if __name__ == "__main__":
