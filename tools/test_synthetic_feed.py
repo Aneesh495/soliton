@@ -31,6 +31,16 @@ class SyntheticFeedCsvTest(unittest.TestCase):
             finally:
                 self.assertEqual(path.read_bytes(), b"existing fixture")
 
+    def test_invalid_starting_prices_do_not_overwrite_existing_fixture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ticks.csv"
+            path.write_bytes(b"existing fixture")
+            for price in (float("nan"), float("inf"), -float("inf"), 0, -1):
+                with self.subTest(price=price):
+                    with self.assertRaisesRegex(ValueError, "initial_price"):
+                        generate_synthetic_data(2, price, path, seed=7)
+            self.assertEqual(path.read_bytes(), b"existing fixture")
+
     def test_nonempty_output_keeps_the_same_order_and_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "one.csv"
