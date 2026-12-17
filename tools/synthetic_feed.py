@@ -34,6 +34,8 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
     """
     if num_events < 0:
         raise ValueError("num_events must be non-negative")
+    if not math.isfinite(initial_price) or initial_price <= 0:
+        raise ValueError("initial_price must be finite and positive")
     rng = random if seed is None else random.Random(seed)
     print(f"Generating {num_events} high-frequency market events...")
     
