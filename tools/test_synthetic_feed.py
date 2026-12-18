@@ -12,6 +12,23 @@ class SyntheticFeedCsvTest(unittest.TestCase):
         "bestBid", "bestAsk", "midPrice",
     ]
 
+    def test_cli_can_generate_a_fixture_outside_the_source_tree(self):
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(__file__).with_name("synthetic_feed.py").resolve()
+            destination = Path(directory) / "fixture folder" / "ticks.csv"
+            result = subprocess.run(
+                [sys.executable, str(script), "--seed", "17", "--output", str(destination)],
+                cwd=directory, text=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with destination.open(newline="", encoding="utf-8") as handle:
+                rows = csv.DictReader(handle)
+                self.assertEqual(rows.fieldnames, self.fields)
+                self.assertEqual(sum(1 for _ in rows), 5000)
+
     def test_zero_events_writes_a_header_only_fixture(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nested" / "empty.csv"

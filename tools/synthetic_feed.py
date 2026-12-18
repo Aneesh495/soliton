@@ -132,9 +132,10 @@ def stream_to_ipc_server(events, host="127.0.0.1", port=5001):
 def main():
     parser = argparse.ArgumentParser(description="Generate synthetic Soliton market events.")
     parser.add_argument("--seed", type=int, help="Replay the same synthetic feed with this seed")
+    parser.add_argument("--output", help="CSV destination (default: data/sample_ticks.csv under the project)")
     parser.add_argument("--stream", action="store_true", help="Also send events to the local tickerplant")
     args = parser.parse_args()
-    csv_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_ticks.csv")
+    csv_path = args.output or os.path.join(os.path.dirname(__file__), "..", "data", "sample_ticks.csv")
     events = generate_synthetic_data(num_events=5000, output_csv=csv_path, seed=args.seed)
     if args.stream:
         stream_to_ipc_server(events)
