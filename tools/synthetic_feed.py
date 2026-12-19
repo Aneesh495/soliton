@@ -8,6 +8,7 @@ import argparse
 import os
 import struct
 import socket
+import sys
 import time
 import math
 import random
@@ -112,9 +113,7 @@ def stream_to_ipc_server(events, host="127.0.0.1", port=5001):
     Connect to Soliton IPC server and stream events over raw TCP socket.
     """
     print(f"Connecting to Soliton IPC server at {host}:{port}...")
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.connect((host, port))
+    with socket.create_connection((host, port), timeout=5) as s:
         print("Connected! Streaming market events...")
         for ev in events:
             # Build q command expression
@@ -124,10 +123,8 @@ def stream_to_ipc_server(events, host="127.0.0.1", port=5001):
             hdr = pack_ipc_header(len(payload) + 1, msg_type=0)
             msg = hdr + b"\x0a" + payload # 10 = char vector
             s.sendall(msg)
-        s.close()
-        print("Stream completed successfully.")
-    except ConnectionRefusedError:
-        print(f"Could not connect to {host}:{port}. Run './bin/soliton -p {port}' first.")
+    print("Stream completed successfully.")
+
 
 def main():
     parser = argparse.ArgumentParser(description="Generate synthetic Soliton market events.")
@@ -138,7 +135,13 @@ def main():
     csv_path = args.output or os.path.join(os.path.dirname(__file__), "..", "data", "sample_ticks.csv")
     events = generate_synthetic_data(num_events=5000, output_csv=csv_path, seed=args.seed)
     if args.stream:
-        stream_to_ipc_server(events)
+        try:
+            stream_to_ipc_server(events)
+        except OSError as error:
+            print(f"Could not stream to 127.0.0.1:5001: {error}. CSV saved to {csv_path}.",
+                  file=sys.stderr)
+            return 1
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

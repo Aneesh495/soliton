@@ -81,3 +81,23 @@ class SyntheticFeedCsvTest(unittest.TestCase):
             self.assertEqual(a, b)
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertNotEqual(a, generate_synthetic_data(num_events=32, seed=18))
+
+    def test_unavailable_stream_exits_nonzero_and_keeps_the_csv(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        import sys
+        from unittest.mock import patch
+
+        from synthetic_feed import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ticks.csv"
+            stderr = StringIO()
+            with patch.object(sys, "argv", ["feed", "--output", str(path), "--stream"]), \
+                 patch("socket.socket.connect", side_effect=ConnectionRefusedError("refused")), \
+                 patch("socket.create_connection", side_effect=ConnectionRefusedError("refused")), \
+                 redirect_stderr(stderr), redirect_stdout(StringIO()):
+                self.assertEqual(main(), 1)
+            self.assertIn("Could not stream to 127.0.0.1:5001", stderr.getvalue())
+            with path.open(newline="", encoding="utf-8") as stream:
+                self.assertEqual(sum(1 for _ in csv.DictReader(stream)), 5000)
