@@ -13,6 +13,8 @@ import time
 import math
 import random
 import csv
+import uuid
+import stat
 
 CSV_FIELDS = (
     "time_nanos", "sym", "price", "size", "side",
@@ -99,11 +101,40 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
         })
     
     if output_csv:
-        os.makedirs(os.path.dirname(os.path.abspath(output_csv)), exist_ok=True)
-        with open(output_csv, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
-            writer.writeheader()
-            writer.writerows(events)
+        destination = os.path.realpath(output_csv)
+        directory = os.path.dirname(destination)
+        os.makedirs(directory, exist_ok=True)
+        # A replacement needs the parent directory and the original file to be writable.
+        # Open without truncation to keep permission failures ahead of publication.
+        mode = None
+        try:
+            fd = os.open(destination, os.O_WRONLY | os.O_NONBLOCK)
+        except FileNotFoundError:
+            pass
+        else:
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise OSError(f"CSV destination is not a regular file: {destination}")
+                mode = info.st_mode & 0o777
+            finally:
+                os.close(fd)
+        temporary = os.path.join(directory, f".soliton-feed-{uuid.uuid4().hex}.tmp")
+        handle = open(temporary, "x", newline="", encoding="utf-8")
+        try:
+            with handle as f:
+                writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+                writer.writeheader()
+                writer.writerows(events)
+                if mode is not None:
+                    os.chmod(temporary, mode)
+            os.replace(temporary, destination)
+        except BaseException:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+            raise
         print(f"Successfully saved {num_events} records to {output_csv}")
         
     return events
