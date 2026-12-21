@@ -109,8 +109,17 @@ int main(int argc, char** argv) {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             return 2;
         } else {
+            if (script_file) {
+                fprintf(stderr, "Unexpected script argument: %s\n", argv[i]);
+                return 2;
+            }
             script_file = argv[i];
         }
+    }
+
+    if (eval_expr && script_file) {
+        fprintf(stderr, "Cannot combine -e with a script file\n");
+        return 2;
     }
 
     k_mem_init();
