@@ -23,6 +23,22 @@ def test_c_engine():
         sys.exit(1)
     print("  PASS: Native C engine test suite passed with 0 errors.")
 
+def test_batch_argument_validation():
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    subprocess.check_call(["make", "bin/soliton"], cwd=root)
+    binary = os.path.join(root, "bin", "soliton")
+    for args, diagnostic in (
+        (["first.q", "second.q"], "Unexpected script argument: second.q"),
+        (["-e", "1+2", "ignored.q"], "Cannot combine -e with a script file"),
+        (["ignored.q", "-e", "1+2"], "Cannot combine -e with a script file"),
+    ):
+        result = subprocess.run([binary, *args], text=True, capture_output=True)
+        require(result.returncode == 2, f"Expected usage error for {args}, got {result}")
+        require(not result.stdout and diagnostic in result.stderr, f"Unexpected output: {result}")
+    result = subprocess.run([binary, "-e", "1+2"], text=True, capture_output=True)
+    require(result.returncode == 0 and result.stdout == "3\n", f"Evaluation failed: {result}")
+
+
 def test_almgren_chriss_analytical():
     print("[2/5] Verifying Almgren-Chriss Optimal Control Trajectories...")
     # Reference analytical solution: x(t) = sinh(kappa * (T - t)) / sinh(kappa * T) * X_0
@@ -122,6 +138,7 @@ def main():
     print("SOLITON MATHEMATICAL & SYSTEM VERIFICATION HARNESS")
     print("=" * 60)
     test_c_engine()
+    test_batch_argument_validation()
     test_almgren_chriss_analytical()
     test_hawkes_branching_ratio()
     test_vpin_and_microprice()
