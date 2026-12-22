@@ -14,9 +14,9 @@ def check_hygiene():
     
     dash_pattern = " " + "-" + "- "
     
-    for dirpath, _, filenames in os.walk(root_dir):
-        if any(skip in dirpath for skip in [".git", "bin", "obj", "__pycache__"]):
-            continue
+    excluded_dirs = {".git", "bin", "obj", "__pycache__"}
+    for dirpath, dirs, filenames in os.walk(root_dir):
+        dirs[:] = [name for name in dirs if name not in excluded_dirs]
         for fname in filenames:
             if fname.endswith((".q", ".c", ".h", ".md", ".py", ".sh", "Makefile")):
                 file_count += 1
