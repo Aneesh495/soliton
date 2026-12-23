@@ -94,6 +94,22 @@ static void test_eval_parser(void) {
     printf("  PASS: Parser and evaluation verified.\n");
 }
 
+static void test_timestamp_extremes(void) {
+    struct { int64_t value; const char* expected; } cases[] = {
+        {INT64_MIN, "1707.09.22D00:12:43.145224192"},
+        {INT64_MAX, "2292.04.10D23:47:16.854775807"},
+        {-1, "1999.12.31D23:59:59.999999999"},
+        {0, "2000.01.01D00:00:00.000000000"}
+    };
+    for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); i++) {
+        char buffer[64];
+        q_format_timestamp(cases[i].value, buffer, sizeof(buffer));
+        assert(strcmp(buffer, cases[i].expected) == 0);
+        assert(q_parse_timestamp(buffer) == cases[i].value);
+    }
+    printf("  PASS: Full signed timestamp range round-trips.\n");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -104,6 +120,7 @@ int main(void) {
     test_reductions_and_stats();
     test_ipc_roundtrip();
     test_eval_parser();
+    test_timestamp_extremes();
     
     printf("=========================================\n");
     printf("ALL ENGINE TESTS PASSED SUCCESSFULLY!\n");
