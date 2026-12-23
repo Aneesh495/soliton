@@ -7,6 +7,23 @@ import unittest
 
 
 class HygieneTest(unittest.TestCase):
+    def test_invalid_utf8_is_reported_as_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            (root / "tools").mkdir()
+            script = root / "tools" / "verify_clean.py"
+            shutil.copyfile(pathlib.Path(__file__).with_name("verify_clean.py"), script)
+            invalid = root / "source.py"
+            invalid.write_bytes(b"abc\xff")
+            result = subprocess.run([sys.executable, str(script)], capture_output=True,
+                                    text=True, timeout=5)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(str(invalid), result.stdout)
+            self.assertIn("UTF-8", result.stdout)
+            invalid.write_bytes(b"valid UTF-8")
+            self.assertEqual(subprocess.run([sys.executable, str(script)],
+                             capture_output=True, timeout=5).returncode, 0)
+
     def test_only_exact_generated_directory_names_are_skipped(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)

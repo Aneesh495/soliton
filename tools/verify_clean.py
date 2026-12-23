@@ -21,12 +21,16 @@ def check_hygiene():
             if fname.endswith((".q", ".c", ".h", ".md", ".py", ".sh", "Makefile")):
                 file_count += 1
                 fpath = os.path.join(dirpath, fname)
-                with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-                    if "\u2014" in content:
-                        violations.append((fpath, "Unicode em dash (U+2014) detected"))
-                    if dash_pattern in content and fpath != os.path.abspath(__file__):
-                        violations.append((fpath, "Double-hyphen em dash detected"))
+                try:
+                    with open(fpath, "r", encoding="utf-8") as f:
+                        content = f.read()
+                except (OSError, UnicodeError) as error:
+                    violations.append((fpath, f"Cannot read UTF-8 source: {error}"))
+                    continue
+                if "\u2014" in content:
+                    violations.append((fpath, "Unicode em dash (U+2014) detected"))
+                if dash_pattern in content and fpath != os.path.abspath(__file__):
+                    violations.append((fpath, "Double-hyphen em dash detected"))
                         
     print(f"Scanned {file_count} files across repository.")
     if violations:
