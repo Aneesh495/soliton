@@ -37,7 +37,7 @@ bin:
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-test: bin/test_engine
+test: bin/test_engine bin/soliton
 	@./bin/test_engine
 	@echo "Running Q verification harness..."
 	@python3 scripts/run_tests.py

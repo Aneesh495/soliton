@@ -11,14 +11,26 @@
 /* Days between Unix epoch (1970.01.01) and kdb epoch (2000.01.01) */
 #define KDB_EPOCH_DAYS 10957
 #define NANOS_PER_SEC 1000000000LL
-#define NANOS_PER_DAY (86400LL * NANOS_PER_SEC)
+#define KDB_EPOCH_SECONDS ((int64_t)KDB_EPOCH_DAYS * 86400LL)
+
+/* Compose a relative timestamp without overflowing intermediate Unix nanoseconds. */
+static int64_t relative_timestamp(int64_t sec, int64_t nanos) {
+    if (nanos < 0 || nanos >= NANOS_PER_SEC) return 0;
+    const int64_t lo_sec = INT64_MIN / NANOS_PER_SEC - 1;
+    const int64_t lo_nanos = NANOS_PER_SEC + INT64_MIN % NANOS_PER_SEC;
+    if (sec < lo_sec || sec > INT64_MAX / NANOS_PER_SEC) return 0;
+    if (sec == lo_sec) {
+        if (nanos < lo_nanos) return 0;
+        return INT64_MIN + (nanos - lo_nanos);
+    }
+    if (sec == INT64_MAX / NANOS_PER_SEC && nanos > INT64_MAX % NANOS_PER_SEC) return 0;
+    return sec * NANOS_PER_SEC + nanos;
+}
 
 int64_t q_now_timestamp(void) {
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
-    int64_t unix_nanos = (int64_t)ts.tv_sec * NANOS_PER_SEC + ts.tv_nsec;
-    int64_t kdb_nanos = unix_nanos - ((int64_t)KDB_EPOCH_DAYS * NANOS_PER_DAY);
-    return kdb_nanos;
+    return relative_timestamp((int64_t)ts.tv_sec - KDB_EPOCH_SECONDS, ts.tv_nsec);
 }
 
 int32_t q_now_date(void) {
@@ -35,15 +47,17 @@ int32_t q_now_time(void) {
 }
 
 void q_format_timestamp(int64_t nanos, char* buf, size_t buf_sz) {
-    int64_t unix_nanos = nanos + ((int64_t)KDB_EPOCH_DAYS * NANOS_PER_DAY);
-    time_t sec = (time_t)(unix_nanos / NANOS_PER_SEC);
-    int64_t rem_nanos = unix_nanos % NANOS_PER_SEC;
+    time_t sec = (time_t)(nanos / NANOS_PER_SEC + KDB_EPOCH_SECONDS);
+    int64_t rem_nanos = nanos % NANOS_PER_SEC;
     if (rem_nanos < 0) {
         rem_nanos += NANOS_PER_SEC;
         sec -= 1;
     }
     struct tm tm_buf;
-    gmtime_r(&sec, &tm_buf);
+    if (!gmtime_r(&sec, &tm_buf)) {
+        if (buf_sz) buf[0] = '\0';
+        return;
+    }
     snprintf(buf, buf_sz, "%04d.%02d.%02dD%02d:%02d:%02d.%09lld",
              tm_buf.tm_year + 1900, tm_buf.tm_mon + 1, tm_buf.tm_mday,
              tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec,
@@ -64,8 +78,7 @@ int64_t q_parse_timestamp(const char* s) {
         tm_val.tm_min = min;
         tm_val.tm_sec = sec;
         time_t t = timegm(&tm_val);
-        int64_t unix_nanos = (int64_t)t * NANOS_PER_SEC + nanos;
-        return unix_nanos - ((int64_t)KDB_EPOCH_DAYS * NANOS_PER_DAY);
+        return relative_timestamp((int64_t)t - KDB_EPOCH_SECONDS, nanos);
     }
     return 0;
 }

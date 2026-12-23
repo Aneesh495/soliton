@@ -159,6 +159,10 @@ void sym_cleanup(void);
 S sn(const char* s, size_t n);
 S ss(const char* s);
 
+/* Timestamp conversion relative to the 2000-01-01 UTC epoch. */
+void q_format_timestamp(int64_t nanos, char* buf, size_t buf_sz);
+int64_t q_parse_timestamp(const char* s);
+
 /* Memory subsystem */
 void k_mem_init(void);
 void k_mem_cleanup(void);
