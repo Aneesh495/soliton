@@ -94,6 +94,37 @@ static void test_eval_parser(void) {
     printf("  PASS: Parser and evaluation verified.\n");
 }
 
+static void test_exact_integer_displacements(void) {
+    const int64_t origin = INT64_C(800000000000000000);
+    K a = ktn(KJ_VEC, 4), base = kj(origin), b = ktn(KJ_VEC, 4);
+    int64_t expected[] = {-3, 0, 1, 17};
+    for (int i = 0; i < 4; i++) {
+        kJ(a)[i] = origin + expected[i];
+        kJ(b)[i] = origin;
+    }
+    K ab = v_sub(a, b), ax = v_sub(a, base), xa = v_sub(base, a);
+    assert(ab->t == KJ_VEC && ax->t == KJ_VEC && xa->t == KJ_VEC);
+    for (int i = 0; i < 4; i++) {
+        assert(kJ(ab)[i] == expected[i]);
+        assert(kJ(ax)[i] == expected[i]);
+        assert(kJ(xa)[i] == -expected[i]);
+    }
+    K maximum = kj(INT64_MAX), negative = kj(-1), minimum = kj(INT64_MIN), one = kj(1);
+    K over = v_sub(maximum, negative), under = v_sub(minimum, one);
+    assert(over->t == XE_ERR && under->t == XE_ERR);
+    K fp = kf(1.5);
+    K mixed = v_sub(a, fp);
+    assert(mixed->t == KF_VEC);
+    K edge = ktn(KJ_VEC, 1);
+    kJ(edge)[0] = INT64_MIN;
+    K vector_under = v_sub(edge, one);
+    assert(vector_under->t == XE_ERR);
+    r0(a); r0(b); r0(base); r0(ab); r0(ax); r0(xa);
+    r0(maximum); r0(negative); r0(minimum); r0(one); r0(over); r0(under);
+    r0(mixed); r0(fp); r0(edge); r0(vector_under);
+    printf("  PASS: Exact integer displacement and overflow handling.\n");
+}
+
 static void test_timestamp_extremes(void) {
     struct { int64_t value; const char* expected; } cases[] = {
         {INT64_MIN, "1707.09.22D00:12:43.145224192"},
@@ -121,6 +152,7 @@ int main(void) {
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();
+    test_exact_integer_displacements();
     
     printf("=========================================\n");
     printf("ALL ENGINE TESTS PASSED SUCCESSFULLY!\n");

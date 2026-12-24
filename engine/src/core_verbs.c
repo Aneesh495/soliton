@@ -87,14 +87,55 @@ K v_add(K x, K y) {
     return kerror("type");
 }
 
+/* Integer coordinates must be differenced before any floating-point cast.
+ * At nanosecond epochs near 8e17 a double's spacing is 128 ns. */
+static bool integral_atom(K x) {
+    return is_numeric_atom(x) && x->t != KF_ATOM && x->t != KE_ATOM;
+}
+
+static bool integral_vec(K x) {
+    return is_numeric_vec(x) && x->t != KF_VEC && x->t != KE_VEC;
+}
+
+static int64_t integer_element(K x, int64_t i) {
+    if (integral_atom(x)) return get_scalar_int(x);
+    if (x->t == KJ_VEC) return kJ(x)[i];
+    if (x->t == KI_VEC) return kI(x)[i];
+    if (x->t == KH_VEC) return kH(x)[i];
+    return kG(x)[i];
+}
+
+static bool checked_sub(int64_t a, int64_t b, int64_t *out) {
+    if ((b > 0 && a < INT64_MIN + b) || (b < 0 && a > INT64_MAX + b))
+        return false;
+    *out = a - b;
+    return true;
+}
+
 K v_sub(K x, K y) {
     if (!x || !y) return kerror("type");
     
-    if (is_numeric_atom(x) && is_numeric_atom(y)) {
-        if (x->t == KF_ATOM || y->t == KF_ATOM || x->t == KE_ATOM || y->t == KE_ATOM) {
-            return kf(get_scalar_float(x) - get_scalar_float(y));
+    if ((integral_atom(x) || integral_vec(x)) && (integral_atom(y) || integral_vec(y))) {
+        bool xv = integral_vec(x), yv = integral_vec(y);
+        if (!xv && !yv) {
+            int64_t value;
+            if (!checked_sub(get_scalar_int(x), get_scalar_int(y), &value)) return kerror("overflow");
+            return kj(value);
         }
-        return kj(get_scalar_int(x) - get_scalar_int(y));
+        if (xv && yv && x->n != y->n) return kerror("length");
+        int64_t count = xv ? x->n : y->n;
+        K res = ktn(KJ_VEC, count);
+        if (!res) return kerror("memory");
+        for (int64_t i = 0; i < count; i++) {
+            if (!checked_sub(integer_element(x, i), integer_element(y, i), &kJ(res)[i])) {
+                r0(res);
+                return kerror("overflow");
+            }
+        }
+        return res;
+    }
+    if (is_numeric_atom(x) && is_numeric_atom(y)) {
+        return kf(get_scalar_float(x) - get_scalar_float(y));
     }
     if (is_numeric_atom(x) && is_numeric_vec(y)) {
         K res = ktn(KF_VEC, y->n);
