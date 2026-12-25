@@ -376,15 +376,29 @@ K v_til(K x) {
     return res;
 }
 
+/* Preserve the historical IEEE left-fold behavior if an input or intermediate
+ * is nonfinite. Finite sums use Neumaier's signed residual compensation. */
+static double compensated_vector_sum(K x) {
+    double acc = 0.0, residual = 0.0;
+    for (int64_t i = 0; i < x->n; i++) {
+        double value = get_vec_float(x, i);
+        double next = acc + value;
+        if (isfinite(acc) && isfinite(value) && isfinite(next)) {
+            residual += fabs(acc) >= fabs(value)
+                ? (acc - next) + value : (value - next) + acc;
+        } else {
+            residual = 0.0;
+        }
+        acc = next;
+    }
+    return isfinite(acc) ? acc + residual : acc;
+}
+
 K v_sum(K x) {
     if (!x) return kerror("type");
     if (is_numeric_atom(x)) return r1(x);
     if (is_numeric_vec(x)) {
-        double acc = 0.0;
-        for (int64_t i = 0; i < x->n; i++) {
-            acc += get_vec_float(x, i);
-        }
-        return kf(acc);
+        return kf(compensated_vector_sum(x));
     }
     return kerror("type");
 }
@@ -394,11 +408,7 @@ K v_avg(K x) {
     if (is_numeric_atom(x)) return kf(get_scalar_float(x));
     if (is_numeric_vec(x)) {
         if (x->n == 0) return kf(0.0);
-        double acc = 0.0;
-        for (int64_t i = 0; i < x->n; i++) {
-            acc += get_vec_float(x, i);
-        }
-        return kf(acc / (double)x->n);
+        return kf(compensated_vector_sum(x) / (double)x->n);
     }
     return kerror("type");
 }
