@@ -57,21 +57,23 @@ def generate_synthetic_data(num_events=5000, initial_price=150.0, output_csv=Non
     r_state = [[0.0, 0.0], [0.0, 0.0]]
     
     for i in range(num_events):
-        lambda0 = mu[0] + alpha[0][0] * r_state[0][0] + alpha[0][1] * r_state[0][1]
-        lambda1 = mu[1] + alpha[1][0] * r_state[1][0] + alpha[1][1] * r_state[1][1]
-        total_lambda = max(1.0, lambda0 + lambda1)
-        
-        dt = rng.expovariate(total_lambda)
-        t += dt
-        
-        # Decay recursive state
-        for d in range(2):
-            for k in range(2):
-                r_state[d][k] *= math.exp(-beta[d][k] * dt)
-        
-        # Decide which channel fired
-        prob_buy = lambda0 / total_lambda
-        is_buy = rng.random() < prob_buy
+        # Ogata thinning: between events every nonnegative excitation decays,
+        # so the current total intensity dominates the next proposal's rate.
+        # A rejected proposal advances time and decays state but is not a jump.
+        while True:
+            bound = sum(mu[d] + sum(alpha[d][k] * r_state[d][k] for k in range(2)) for d in range(2))
+            dt = rng.expovariate(bound)
+            t += dt
+            for d in range(2):
+                for k in range(2):
+                    r_state[d][k] *= math.exp(-beta[d][k] * dt)
+            lambda0 = mu[0] + alpha[0][0] * r_state[0][0] + alpha[0][1] * r_state[0][1]
+            lambda1 = mu[1] + alpha[1][0] * r_state[1][0] + alpha[1][1] * r_state[1][1]
+            total_lambda = lambda0 + lambda1
+            if rng.random() * bound < total_lambda:
+                break
+
+        is_buy = rng.random() < lambda0 / total_lambda
         fired_type = 0 if is_buy else 1
         
         # Increment jump
