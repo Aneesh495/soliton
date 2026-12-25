@@ -97,6 +97,22 @@ class SyntheticFeedCsvTest(unittest.TestCase):
                     {key: str(event[key]) for key in self.fields},
                 ])
 
+    def test_decaying_hawkes_intensity_rejects_candidate_and_uses_current_channel(self):
+        from unittest.mock import patch
+        # First event accepts at baseline and is a buy. The next proposed
+        # event arrives after decay and fails the thinning draw; the later
+        # accepted proposal uses the decayed, nearly balanced intensities.
+        with patch("synthetic_feed.random.expovariate", side_effect=[0.1, 1.0, 0.01]) as waits, \
+                patch("synthetic_feed.random.random", side_effect=[0.0, 0.1, 0.99, 0.0, 0.51]), \
+                patch("synthetic_feed.random.choice", side_effect=lambda values: values[0]):
+            events = generate_synthetic_data(2)
+        self.assertEqual([e["side"] for e in events], ["buy", "sell"])
+        self.assertEqual(events[0]["time_nanos"], 100000000)
+        self.assertAlmostEqual(events[1]["time_nanos"], 1110000000, delta=1)
+        bounds = [call.args[0] for call in waits.call_args_list]
+        self.assertEqual(bounds[:2], [40.0, 52.0])
+        self.assertTrue(40.0 < bounds[2] < 40.001)
+
     def test_seed_replays_exact_csv_without_consuming_global_random_state(self):
         import random
         state = random.getstate()
