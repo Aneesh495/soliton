@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <math.h>
 #include "soliton/q.h"
 #include "soliton/eval.h"
 #include "soliton/ipc.h"
@@ -48,6 +49,25 @@ static void test_reductions_and_stats(void) {
     
     r0(x);
     printf("  PASS: Statistical reductions verified.\n");
+}
+
+static void test_reduction_cancellation(void) {
+    const double big = 0x1p56;
+    const double cases[][3] = {{big,1,-big},{1,big,-big},{-big,1,big},
+                              {big,-big,1},{-big,big,1},{1,-big,big}};
+    K x = ktn(KF_VEC,3);
+    for (size_t i=0; i<sizeof cases/sizeof cases[0]; i++) {
+        memcpy(kF(x), cases[i], sizeof cases[i]);
+        K s = v_sum(x), m = v_avg(x);
+        assert(s->f == 1.0 && m->f == 1.0/3.0);
+        r0(s); r0(m);
+    }
+    kF(x)[0] = INFINITY; kF(x)[1] = 1.0; kF(x)[2] = 2.0;
+    K s = v_sum(x); assert(isinf(s->f) && s->f > 0); r0(s);
+    kF(x)[2] = -INFINITY;
+    s = v_sum(x); assert(isnan(s->f)); r0(s);
+    r0(x);
+    puts("  PASS: Cancellation and IEEE exceptional reductions verified.");
 }
 
 static void test_ipc_roundtrip(void) {
@@ -149,6 +169,7 @@ int main(void) {
     
     test_vector_arithmetic();
     test_reductions_and_stats();
+    test_reduction_cancellation();
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();
