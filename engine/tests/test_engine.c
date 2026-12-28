@@ -72,6 +72,33 @@ static void test_reduction_cancellation(void) {
     puts("  PASS: Cancellation and IEEE exceptional reductions verified.");
 }
 
+static void test_finite_average_with_overflowing_sum(void) {
+    K x = ktn(KF_VEC, 2);
+    kF(x)[0] = DBL_MAX; kF(x)[1] = DBL_MAX;
+    K sum = v_sum(x), mean = v_avg(x);
+    assert(isinf(sum->f));
+    assert(mean->f == DBL_MAX);
+    r0(sum); r0(mean);
+    kF(x)[0] = -DBL_MAX; kF(x)[1] = -DBL_MAX;
+    mean = v_avg(x); assert(mean->f == -DBL_MAX); r0(mean); r0(x);
+
+    x = ktn(KF_VEC, 3);
+    kF(x)[0] = DBL_MAX; kF(x)[1] = DBL_MAX; kF(x)[2] = -DBL_MAX;
+    mean = v_avg(x);
+    assert(isfinite(mean->f) && fabs(mean->f / (DBL_MAX / 3.0) - 1.0) < 1e-14);
+    r0(mean); r0(x);
+
+    x = ktn(KF_VEC, 5);
+    const double values[] = {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX, 10.0};
+    memcpy(kF(x), values, sizeof values);
+    mean = v_avg(x); assert(mean->f == 2.0); r0(mean);
+    kF(x)[0] = INFINITY;
+    mean = v_avg(x); assert(isinf(mean->f) && mean->f > 0); r0(mean);
+    kF(x)[1] = -INFINITY;
+    mean = v_avg(x); assert(isnan(mean->f)); r0(mean); r0(x);
+    puts("  PASS: Finite averages survive overflowing sums without changing IEEE nonfinite inputs.");
+}
+
 static void test_ipc_roundtrip(void) {
     printf("[TEST] IPC wire protocol roundtrip...\n");
     K orig = ktn(KF_VEC, 3);
@@ -321,6 +348,7 @@ int main(void) {
     test_vector_arithmetic();
     test_reductions_and_stats();
     test_reduction_cancellation();
+    test_finite_average_with_overflowing_sum();
     test_variance_and_deviation_scaled_residuals();
     test_even_median_finite_extremes();
     test_bounded_integer_median();
