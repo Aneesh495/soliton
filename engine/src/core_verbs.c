@@ -450,7 +450,12 @@ K v_med(K x) {
     if (x->n % 2 == 1) {
         res = buf[x->n / 2];
     } else {
-        res = 0.5 * (buf[(x->n / 2) - 1] + buf[x->n / 2]);
+        double a = buf[(x->n / 2) - 1], b = buf[x->n / 2];
+        double sum = a + b;
+        /* Preserve subnormal contributions by rounding once when the sum
+         * is representable; only halve first for finite overflow. */
+        res = isfinite(sum) || !isfinite(a) || !isfinite(b)
+            ? 0.5 * sum : 0.5 * a + 0.5 * b;
     }
     free(buf);
     return kf(res);
