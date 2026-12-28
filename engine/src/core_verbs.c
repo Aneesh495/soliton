@@ -413,24 +413,48 @@ K v_avg(K x) {
     return kerror("type");
 }
 
-K v_var(K x) {
-    if (!x || !is_numeric_vec(x) || x->n < 2) return kf(0.0);
-    double m = 0.0;
-    for (int64_t i = 0; i < x->n; i++) m += get_vec_float(x, i);
-    m /= (double)x->n;
-    double ss = 0.0;
-    for (int64_t i = 0; i < x->n; i++) {
-        double d = get_vec_float(x, i) - m;
-        ss += d * d;
+/* Compute the sample deviation directly in scaled residual coordinates.
+ * Variance may be outside binary64 while its square root is representable. */
+static double sample_deviation(K x) {
+    if (!x || !is_numeric_vec(x) || x->n < 2) return 0.0;
+    double anchor = get_vec_float(x, 0);
+    double scale = 0.0, absolute = 0.0;
+    bool translated = true;
+    for (int64_t i = 0; i < x->n; ++i) {
+        double value = get_vec_float(x, i);
+        if (!isfinite(value)) return NAN;
+        double delta = value - anchor;
+        if (!isfinite(delta)) translated = false;
+        scale = fmax(scale, fabs(delta));
+        absolute = fmax(absolute, fabs(value));
     }
-    return kf(ss / (double)(x->n - 1));
+    if (!translated) scale = absolute;
+    if (scale == 0.0) return 0.0;
+    double center = 0.0, correction = 0.0;
+    for (int64_t i = 0; i < x->n; ++i) {
+        double value = get_vec_float(x, i);
+        double unit = (translated ? value - anchor : value) / scale;
+        double next = center + unit;
+        correction += fabs(center) >= fabs(unit) ? (center-next)+unit : (unit-next)+center;
+        center = next;
+    }
+    center = (center + correction) / (double)x->n;
+    double norm = 0.0;
+    for (int64_t i = 0; i < x->n; ++i) {
+        double value = get_vec_float(x, i);
+        double unit = (translated ? value - anchor : value) / scale;
+        norm = hypot(norm, unit - center);
+    }
+    return (norm / sqrt((double)(x->n - 1))) * scale;
+}
+
+K v_var(K x) {
+    double deviation = sample_deviation(x);
+    return kf(deviation * deviation);
 }
 
 K v_dev(K x) {
-    K v = v_var(x);
-    double f = v->f;
-    r0(v);
-    return kf(sqrt(f));
+    return kf(sample_deviation(x));
 }
 
 static int compare_doubles(const void* a, const void* b) {
