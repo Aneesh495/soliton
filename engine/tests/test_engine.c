@@ -292,6 +292,26 @@ static void test_integer_comparison_precision(void) {
     puts("  PASS: Exact integral comparisons and matches beyond binary64 precision.");
 }
 
+
+static void test_variance_and_deviation_scaled_residuals(void) {
+    puts("[TEST] Finite variance and deviation scaled residuals...");
+    K x = ktn(KF_VEC, 3);
+    kF(x)[0] = 1e154; kF(x)[1] = -1e154; kF(x)[2] = 0;
+    K v = v_var(x), d = v_dev(x);
+    assert(isfinite(v->f) && fabs(v->f / 1e308 - 1.0) < 1e-14);
+    assert(isfinite(d->f) && fabs(d->f / 1e154 - 1.0) < 1e-14);
+    r0(v); r0(d); r0(x);
+    x = ktn(KF_VEC, 2);
+    kF(x)[0] = 1e200; kF(x)[1] = -1e200;
+    d = v_dev(x); assert(isfinite(d->f) && fabs(d->f / 1e200 - sqrt(2.0)) < 1e-14); r0(d);
+    kF(x)[0] = 1e-200; kF(x)[1] = -1e-200;
+    d = v_dev(x); assert(d->f > 0 && fabs(d->f / 1e-200 - sqrt(2.0)) < 1e-14); r0(d);
+    kF(x)[0] = DBL_MAX; kF(x)[1] = DBL_MAX;
+    v = v_var(x); d = v_dev(x);
+    assert(v->f == 0.0 && d->f == 0.0); r0(v); r0(d); r0(x);
+    puts("  PASS: Finite variance/deviation, tiny and equal huge values.");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -301,6 +321,7 @@ int main(void) {
     test_vector_arithmetic();
     test_reductions_and_stats();
     test_reduction_cancellation();
+    test_variance_and_deviation_scaled_residuals();
     test_even_median_finite_extremes();
     test_bounded_integer_median();
     test_ipc_roundtrip();
