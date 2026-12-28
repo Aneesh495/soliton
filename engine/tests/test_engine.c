@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <math.h>
 #include <float.h>
+#include <time.h>
 #include "soliton/q.h"
 #include "soliton/eval.h"
 #include "soliton/ipc.h"
@@ -180,6 +181,75 @@ static void test_even_median_finite_extremes(void) {
     puts("  PASS: Even median finite extrema and subnormal controls.");
 }
 
+static int median_reference_compare(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static double median_reference(const int64_t *values, size_t n) {
+    double *copy = malloc(n * sizeof(*copy));
+    assert(copy);
+    for (size_t i = 0; i < n; ++i) copy[i] = (double)values[i];
+    qsort(copy, n, sizeof(*copy), median_reference_compare);
+    double out = n % 2 ? copy[n/2] : 0.5 * (copy[n/2-1] + copy[n/2]);
+    free(copy);
+    return out;
+}
+
+static void test_bounded_integer_median(void) {
+    uint32_t state = 0x13579bdfu;
+    const int64_t starts[] = {-1000,0,INT64_MIN,INT64_MAX-255,9007199254740992LL};
+    const size_t lengths[] = {511,512,513,1024,1025};
+    for (size_t base = 0; base < sizeof starts / sizeof starts[0]; ++base) {
+        for (size_t ix = 0; ix < sizeof lengths / sizeof lengths[0]; ++ix) {
+            size_t n = lengths[ix];
+            K xs = ktn(KJ_VEC, (int64_t)n);
+            for (size_t i = 0; i < n; ++i) {
+                state = state * 1664525u + 1013904223u;
+                kJ(xs)[i] = starts[base] + (int64_t)(state >> 24);
+            }
+            double expected = median_reference(kJ(xs),n);
+            K result = v_med(xs);
+            assert(result->t == KF_ATOM && result->f == expected);
+            r0(result);r0(xs);
+        }
+    }
+    K wide = ktn(KJ_VEC, 512);
+    for (int i=0;i<512;i++) kJ(wide)[i] = i%2 ? INT64_MAX : INT64_MIN;
+    K fallback=v_med(wide);
+    assert(fallback->f==median_reference(kJ(wide),512));
+    r0(fallback);r0(wide);
+    K bytes = ktn(KG_VEC,513);
+    K shorts = ktn(KH_VEC,513);
+    K ints = ktn(KI_VEC,513);
+    K flags = ktn(KB_VEC,513);
+    for(int i=0;i<513;i++){
+        kG(bytes)[i]=(unsigned char)(i%256);
+        kH(shorts)[i]=(short)(i%256-100);
+        kI(ints)[i]=i%256-100;
+        kG(flags)[i]=(unsigned char)(i%2);
+    }
+    K m1=v_med(bytes), m2=v_med(shorts), m3=v_med(ints), m4=v_med(flags);
+    assert(m1->f==127 && m2->f==27 && m3->f==27 && m4->f==0);
+    r0(m1);r0(m2);r0(m3);r0(m4);r0(bytes);r0(shorts);r0(ints);r0(flags);
+
+    const int n=262144;
+    K sample=ktn(KJ_VEC,n);
+    for(int i=0;i<n;i++){
+        state=state*1664525u+1013904223u;
+        kJ(sample)[i]=(int64_t)(state>>24)-128;
+    }
+    double baseline=median_reference(kJ(sample),n);
+    clock_t start=clock();
+    for(int i=0;i<6;i++)assert(median_reference(kJ(sample),n)==baseline);
+    double sort_ms=1000.0*(clock()-start)/CLOCKS_PER_SEC;
+    start=clock();
+    for(int i=0;i<6;i++){K m=v_med(sample);assert(m->f==baseline);r0(m);}
+    double histogram_ms=1000.0*(clock()-start)/CLOCKS_PER_SEC;
+    printf("  PASS: Bounded integer medians match independent sorted doubles; 6 x %d CPU ms sort=%.3f native=%.3f\n",n,sort_ms,histogram_ms);
+    r0(sample);
+}
+
 static void test_timestamp_rejects_normalized_invalid_fields(void) {
     const char *bad[] = {
         "2023.02.29D12:00:00.000000001", "2024.02.30D12:00:00.000000001",
@@ -210,6 +280,7 @@ int main(void) {
     test_reductions_and_stats();
     test_reduction_cancellation();
     test_even_median_finite_extremes();
+    test_bounded_integer_median();
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();

@@ -441,8 +441,45 @@ static int compare_doubles(const void* a, const void* b) {
     return 0;
 }
 
+/* Finite-alphabet integer data (quantized measurements, flags, encodings)
+ * need no full sort. Preserve the original double-conversion semantics:
+ * converting sorted integers to doubles is monotone, even near INT64_MAX. */
+static bool bounded_integer_median(K x, double *out) {
+    if (!integral_vec(x) || x->n < 512) return false;
+    int64_t lo = integer_element(x, 0), hi = lo;
+    for (int64_t i = 1; i < x->n; ++i) {
+        int64_t v = integer_element(x, i);
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    uint64_t range = (uint64_t)hi - (uint64_t)lo;
+    if (range > 255) return false;
+    uint64_t bins[256] = {0};
+    for (int64_t i = 0; i < x->n; ++i)
+        ++bins[(uint64_t)integer_element(x, i) - (uint64_t)lo];
+    uint64_t rank_lo = (uint64_t)(x->n - 1) / 2, rank_hi = (uint64_t)x->n / 2;
+    uint64_t cumulative = 0;
+    bool lower_found = false;
+    double lower = 0.0;
+    for (uint64_t bin = 0; bin <= range; ++bin) {
+        cumulative += bins[bin];
+        if (!lower_found && cumulative > rank_lo) {
+            lower = (double)(lo + (int64_t)bin);
+            lower_found = true;
+        }
+        if (cumulative > rank_hi) {
+            double upper = (double)(lo + (int64_t)bin);
+            *out = x->n % 2 ? upper : 0.5 * (lower + upper);
+            return true;
+        }
+    }
+    return false;
+}
+
 K v_med(K x) {
     if (!x || !is_numeric_vec(x) || x->n == 0) return kf(0.0);
+    double histogram_median;
+    if (bounded_integer_median(x, &histogram_median)) return kf(histogram_median);
     double* buf = (double*)malloc(sizeof(double) * (size_t)x->n);
     for (int64_t i = 0; i < x->n; i++) buf[i] = get_vec_float(x, i);
     qsort(buf, (size_t)x->n, sizeof(double), compare_doubles);
