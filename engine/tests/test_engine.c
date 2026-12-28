@@ -270,6 +270,28 @@ static void test_timestamp_rejects_normalized_invalid_fields(void) {
     puts("  PASS: Reject impossible civil timestamps without normalization.");
 }
 
+static void test_integer_comparison_precision(void) {
+    const int64_t base = INT64_C(9007199254740992);
+    K a = kj(base), b = kj(base + 1), c = kj(base + 2);
+    K eq = v_eq(a, b), lt = v_lt(a, b), gt = v_gt(b, a);
+    assert(eq->t == KB_ATOM && !eq->g);
+    assert(lt->t == KB_ATOM && lt->g && gt->t == KB_ATOM && gt->g);
+    r0(eq); r0(lt); r0(gt);
+    K left = ktn(KJ_VEC, 3), right = ktn(KJ_VEC, 3);
+    kJ(left)[0] = base; kJ(left)[1] = INT64_MIN; kJ(left)[2] = INT64_MAX;
+    kJ(right)[0] = base + 1; kJ(right)[1] = INT64_MIN + 1; kJ(right)[2] = INT64_MAX - 1;
+    eq = v_eq(left, right); lt = v_lt(left, right); gt = v_gt(left, right);
+    assert(eq->t == KB_VEC && eq->n == 3 && !kG(eq)[0] && !kG(eq)[1] && !kG(eq)[2]);
+    assert(kG(lt)[0] && kG(lt)[1] && !kG(lt)[2]);
+    assert(!kG(gt)[0] && !kG(gt)[1] && kG(gt)[2]);
+    r0(eq); r0(lt); r0(gt);
+    eq = v_eq(a, left); assert(kG(eq)[0] && !kG(eq)[1] && !kG(eq)[2]); r0(eq);
+    lt = v_lt(left, c); assert(kG(lt)[0] && kG(lt)[1] && !kG(lt)[2]); r0(lt);
+    eq = v_match(left, right); assert(!eq->g); r0(eq);
+    r0(a); r0(b); r0(c); r0(left); r0(right);
+    puts("  PASS: Exact integral comparisons and matches beyond binary64 precision.");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -286,6 +308,7 @@ int main(void) {
     test_timestamp_extremes();
     test_timestamp_rejects_normalized_invalid_fields();
     test_exact_integer_displacements();
+    test_integer_comparison_precision();
     
     printf("=========================================\n");
     printf("ALL ENGINE TESTS PASSED SUCCESSFULLY!\n");
