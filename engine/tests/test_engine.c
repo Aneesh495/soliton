@@ -3,6 +3,7 @@
 #include <string.h>
 #include <assert.h>
 #include <math.h>
+#include <float.h>
 #include "soliton/q.h"
 #include "soliton/eval.h"
 #include "soliton/ipc.h"
@@ -161,6 +162,24 @@ static void test_timestamp_extremes(void) {
     printf("  PASS: Full signed timestamp range round-trips.\n");
 }
 
+static void test_even_median_finite_extremes(void) {
+    K x = ktn(KF_VEC, 2);
+    const double small = nextafter(0.0, 1.0);
+    const double values[][3] = {{DBL_MAX,DBL_MAX,DBL_MAX},
+        {-DBL_MAX,-DBL_MAX,-DBL_MAX}, {DBL_MAX,-DBL_MAX,0.0},
+        {small,small,small}, {small,3*small,2*small}, {small,0.0,0.0}};
+    for (size_t i=0; i<sizeof values/sizeof values[0]; i++) {
+        for (int reverse=0; reverse<2; reverse++) {
+            kF(x)[0] = values[i][reverse]; kF(x)[1] = values[i][1-reverse];
+            K m = v_med(x);
+            assert(m->t == KF_ATOM && m->f == values[i][2]);
+            r0(m);
+        }
+    }
+    r0(x);
+    puts("  PASS: Even median finite extrema and subnormal controls.");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -170,6 +189,7 @@ int main(void) {
     test_vector_arithmetic();
     test_reductions_and_stats();
     test_reduction_cancellation();
+    test_even_median_finite_extremes();
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();
