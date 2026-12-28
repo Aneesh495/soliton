@@ -20,13 +20,46 @@ static double get_val_f(K x, int64_t idx) {
     return 0.0;
 }
 
+/* Keep comparisons of two integral values in their exact integer domain.
+ * Converting either to binary64 loses adjacent int64 values above 2^53. */
+static bool is_integer_type(K x) {
+    int t = x->t < 0 ? -(int)x->t : (int)x->t;
+    return t == KB_VEC || t == KG_VEC || t == KH_VEC || t == KI_VEC || t == KJ_VEC;
+}
+
+static int64_t integer_at(K x, int64_t index) {
+    switch (x->t) {
+        case KB_ATOM: case KG_ATOM: return x->g;
+        case KH_ATOM: return x->h;
+        case KI_ATOM: return x->i;
+        case KJ_ATOM: return x->j;
+        case KB_VEC: case KG_VEC: return kG(x)[index];
+        case KH_VEC: return kH(x)[index];
+        case KI_VEC: return kI(x)[index];
+        case KJ_VEC: return kJ(x)[index];
+        default: return 0;
+    }
+}
+
+static bool equal_at(K x, int64_t i, K y, int64_t j) {
+    if (is_integer_type(x) && is_integer_type(y))
+        return integer_at(x, i) == integer_at(y, j);
+    return get_val_f(x, i) == get_val_f(y, j);
+}
+
+static bool less_at(K x, int64_t i, K y, int64_t j) {
+    if (is_integer_type(x) && is_integer_type(y))
+        return integer_at(x, i) < integer_at(y, j);
+    return get_val_f(x, i) < get_val_f(y, j);
+}
+
 K v_eq(K x, K y) {
     if (!x || !y) return kerror("type");
     if (x->t == KS_ATOM && y->t == KS_ATOM) {
         return kb(x->s == y->s);
     }
     if (x->t < 0 && y->t < 0) {
-        return kb(get_val_f(x, 0) == get_val_f(y, 0));
+        return kb(equal_at(x, 0, y, 0));
     }
     if (x->t > 0 && y->t > 0) {
         if (x->n != y->n) return kerror("length");
@@ -36,23 +69,21 @@ K v_eq(K x, K y) {
             return res;
         }
         for (int64_t i = 0; i < x->n; i++) {
-            kG(res)[i] = (get_val_f(x, i) == get_val_f(y, i)) ? 1 : 0;
+            kG(res)[i] = (equal_at(x, i, y, i)) ? 1 : 0;
         }
         return res;
     }
     if (x->t < 0 && y->t > 0) {
         K res = ktn(KB_VEC, y->n);
-        double sx = get_val_f(x, 0);
         for (int64_t i = 0; i < y->n; i++) {
-            kG(res)[i] = (sx == get_val_f(y, i)) ? 1 : 0;
+            kG(res)[i] = (equal_at(x, 0, y, i)) ? 1 : 0;
         }
         return res;
     }
     if (x->t > 0 && y->t < 0) {
         K res = ktn(KB_VEC, x->n);
-        double sy = get_val_f(y, 0);
         for (int64_t i = 0; i < x->n; i++) {
-            kG(res)[i] = (get_val_f(x, i) == sy) ? 1 : 0;
+            kG(res)[i] = (equal_at(x, i, y, 0)) ? 1 : 0;
         }
         return res;
     }
@@ -74,23 +105,21 @@ K v_neq(K x, K y) {
 
 K v_lt(K x, K y) {
     if (!x || !y) return kerror("type");
-    if (x->t < 0 && y->t < 0) return kb(get_val_f(x, 0) < get_val_f(y, 0));
+    if (x->t < 0 && y->t < 0) return kb(less_at(x, 0, y, 0));
     if (x->t > 0 && y->t > 0) {
         if (x->n != y->n) return kerror("length");
         K res = ktn(KB_VEC, x->n);
-        for (int64_t i = 0; i < x->n; i++) kG(res)[i] = (get_val_f(x, i) < get_val_f(y, i)) ? 1 : 0;
+        for (int64_t i = 0; i < x->n; i++) kG(res)[i] = (less_at(x, i, y, i)) ? 1 : 0;
         return res;
     }
     if (x->t < 0 && y->t > 0) {
         K res = ktn(KB_VEC, y->n);
-        double sx = get_val_f(x, 0);
-        for (int64_t i = 0; i < y->n; i++) kG(res)[i] = (sx < get_val_f(y, i)) ? 1 : 0;
+        for (int64_t i = 0; i < y->n; i++) kG(res)[i] = (less_at(x, 0, y, i)) ? 1 : 0;
         return res;
     }
     if (x->t > 0 && y->t < 0) {
         K res = ktn(KB_VEC, x->n);
-        double sy = get_val_f(y, 0);
-        for (int64_t i = 0; i < x->n; i++) kG(res)[i] = (get_val_f(x, i) < sy) ? 1 : 0;
+        for (int64_t i = 0; i < x->n; i++) kG(res)[i] = (less_at(x, i, y, 0)) ? 1 : 0;
         return res;
     }
     return kerror("type");
@@ -125,7 +154,7 @@ K v_match(K x, K y) {
         if (x->t == KF_ATOM) return kb(x->f == y->f);
         if (x->t == KJ_ATOM) return kb(x->j == y->j);
         if (x->t == KC_ATOM) return kb(x->c == y->c);
-        return kb(get_val_f(x, 0) == get_val_f(y, 0));
+        return kb(equal_at(x, 0, y, 0));
     }
     if (x->n != y->n) return kb(false);
     if (x->t == KM_LIST) {
@@ -144,7 +173,7 @@ K v_match(K x, K y) {
         return kb(true);
     }
     for (int64_t i = 0; i < x->n; i++) {
-        if (get_val_f(x, i) != get_val_f(y, i)) return kb(false);
+        if (!equal_at(x, i, y, i)) return kb(false);
     }
     return kb(true);
 }
