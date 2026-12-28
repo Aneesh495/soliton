@@ -65,20 +65,38 @@ void q_format_timestamp(int64_t nanos, char* buf, size_t buf_sz) {
 }
 
 int64_t q_parse_timestamp(const char* s) {
-    int year, month, day, hour, min, sec;
-    long long nanos = 0;
-    if (sscanf(s, "%04d.%02d.%02dD%02d:%02d:%02d.%09lld",
-               &year, &month, &day, &hour, &min, &sec, &nanos) >= 6) {
-        struct tm tm_val;
-        memset(&tm_val, 0, sizeof(tm_val));
-        tm_val.tm_year = year - 1900;
-        tm_val.tm_mon = month - 1;
-        tm_val.tm_mday = day;
-        tm_val.tm_hour = hour;
-        tm_val.tm_min = min;
-        tm_val.tm_sec = sec;
-        time_t t = timegm(&tm_val);
-        return relative_timestamp((int64_t)t - KDB_EPOCH_SECONDS, nanos);
+    int year, month, day, hour, min, sec, used = 0;
+    int64_t nanos = 0;
+    if (!s || sscanf(s, "%04d.%02d.%02dD%02d:%02d:%02d%n",
+                   &year, &month, &day, &hour, &min, &sec, &used) != 6 || used <= 0)
+        return 0;
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31 ||
+        hour < 0 || hour > 23 || min < 0 || min > 59 || sec < 0 || sec > 59)
+        return 0;
+    const char *rest = s + used;
+    if (*rest) {
+        if (*rest++ != '.') return 0;
+        int digits = 0;
+        while (*rest >= '0' && *rest <= '9') {
+            if (++digits > 9) return 0;
+            nanos = nanos * 10 + (*rest++ - '0');
+        }
+        if (!digits || *rest) return 0;
     }
-    return 0;
+    struct tm tm_val;
+    memset(&tm_val, 0, sizeof(tm_val));
+    tm_val.tm_year = year - 1900;
+    tm_val.tm_mon = month - 1;
+    tm_val.tm_mday = day;
+    tm_val.tm_hour = hour;
+    tm_val.tm_min = min;
+    tm_val.tm_sec = sec;
+    time_t t = timegm(&tm_val);
+    // timegm normalizes impossible dates: verify the actual civil fields.
+    struct tm canonical;
+    if (!gmtime_r(&t, &canonical) || canonical.tm_year != year - 1900 ||
+        canonical.tm_mon != month - 1 || canonical.tm_mday != day ||
+        canonical.tm_hour != hour || canonical.tm_min != min || canonical.tm_sec != sec)
+        return 0;
+    return relative_timestamp((int64_t)t - KDB_EPOCH_SECONDS, nanos);
 }
