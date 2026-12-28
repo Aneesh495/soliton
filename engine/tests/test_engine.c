@@ -180,6 +180,26 @@ static void test_even_median_finite_extremes(void) {
     puts("  PASS: Even median finite extrema and subnormal controls.");
 }
 
+static void test_timestamp_rejects_normalized_invalid_fields(void) {
+    const char *bad[] = {
+        "2023.02.29D12:00:00.000000001", "2024.02.30D12:00:00.000000001",
+        "2024.13.01D00:00:00.000000001", "2024.01.00D00:00:00.000000001",
+        "2024.01.01D24:00:00.000000001", "2024.01.01D00:60:00.000000001",
+        "2024.01.01D00:00:60.000000001", "2024.01.01D00:00:00.1000000000",
+        "2024.01.01D00:00:00garbage", "2024.01.01D00:00:00.",
+        "2024.01.01D00:00:00.000000001junk"
+    };
+    for (size_t i=0; i<sizeof bad/sizeof bad[0]; ++i)
+        assert(q_parse_timestamp(bad[i]) == 0);
+    const char *good="2024.02.29D12:34:56.012345678";
+    int64_t tick=q_parse_timestamp(good);
+    assert(tick!=0);
+    char formatted[64]; q_format_timestamp(tick, formatted, sizeof formatted);
+    assert(strcmp(good,formatted)==0);
+    assert(q_parse_timestamp("2024.02.29D12:34:56")==q_parse_timestamp("2024.02.29D12:34:56.000000000"));
+    puts("  PASS: Reject impossible civil timestamps without normalization.");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -193,6 +213,7 @@ int main(void) {
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();
+    test_timestamp_rejects_normalized_invalid_fields();
     test_exact_integer_displacements();
     
     printf("=========================================\n");
