@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 #include "soliton/q.h"
 #include "soliton/eval.h"
 
@@ -408,7 +409,38 @@ K v_avg(K x) {
     if (is_numeric_atom(x)) return kf(get_scalar_float(x));
     if (is_numeric_vec(x)) {
         if (x->n == 0) return kf(0.0);
-        return kf(compensated_vector_sum(x) / (double)x->n);
+        double sum = compensated_vector_sum(x);
+        if (isfinite(sum)) return kf(sum / (double)x->n);
+        /* The average of finite observations is bounded by their extrema
+         * even when the unscaled sum overflows. Keep IEEE behavior for
+         * nonfinite inputs, and retain the original fast path otherwise. */
+        double lo = INFINITY, hi = -INFINITY;
+        int exponent;
+        (void)frexp((double)x->n, &exponent);
+        double high = 0.0, correction = 0.0;
+        double tiny = 0.0, tinyCorrection = 0.0;
+        double threshold = ldexp(DBL_MIN, exponent);
+        for (int64_t i = 0; i < x->n; ++i) {
+            double value = get_vec_float(x, i);
+            if (!isfinite(value)) return kf(sum / (double)x->n);
+            lo = fmin(lo, value);
+            hi = fmax(hi, value);
+            if (fabs(value) < threshold) {
+                double next = tiny + value;
+                tinyCorrection += fabs(tiny) >= fabs(value)
+                    ? (tiny - next) + value : (value - next) + tiny;
+                tiny = next;
+            } else {
+                double unit = ldexp(value, -exponent);
+                double next = high + unit;
+                correction += fabs(high) >= fabs(unit)
+                    ? (high - next) + unit : (unit - next) + high;
+                high = next;
+            }
+        }
+        double average = (high + correction) * (ldexp(1.0, exponent) / (double)x->n)
+            + (tiny + tinyCorrection) / (double)x->n;
+        return kf(fmin(hi, fmax(lo, average)));
     }
     return kerror("type");
 }
