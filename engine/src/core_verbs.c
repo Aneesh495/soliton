@@ -549,13 +549,88 @@ static bool bounded_integer_median(K x, double *out) {
     return false;
 }
 
+/* Select the upper median without sorting the whole copy.  A three-way
+ * partition consumes duplicate pivots in one pass; the work budget falls
+ * back to sorting the remaining interval on adversarial inputs. */
+static void select_median_rank(double *buf, size_t n, size_t rank) {
+    size_t lo = 0, hi = n, budget = n;
+    bool first_partition = true;
+    while (hi - lo > 32) {
+        if (!first_partition) {
+            if (hi - lo > budget) break;
+            budget -= hi - lo;
+        }
+        first_partition = false;
+        const size_t span = hi - lo - 1;
+        double sample[5] = {buf[lo], buf[lo + span/4], buf[lo + span/2],
+                            buf[hi-1-span/4], buf[hi-1]};
+        for (size_t i=1; i<5; ++i) {
+            double v=sample[i];
+            size_t j=i;
+            while (j && sample[j-1]>v) {sample[j]=sample[j-1]; --j;}
+            sample[j]=v;
+        }
+        double pivot = sample[2];
+        size_t lt = lo, j = lo, gt = hi;
+        while (j < gt) {
+            double v = buf[j];
+            if (v < pivot) {
+                buf[j++] = buf[lt]; buf[lt++] = v;
+            } else if (v > pivot) {
+                buf[j] = buf[--gt]; buf[gt] = v;
+            } else {
+                ++j;
+            }
+        }
+        if (rank < lt) hi = lt;
+        else if (rank >= gt) lo = gt;
+        else return;
+    }
+    qsort(buf + lo, hi - lo, sizeof(*buf), compare_doubles);
+}
+
 K v_med(K x) {
     if (!x || !is_numeric_vec(x) || x->n == 0) return kf(0.0);
     double histogram_median;
     if (bounded_integer_median(x, &histogram_median)) return kf(histogram_median);
     double* buf = (double*)malloc(sizeof(double) * (size_t)x->n);
-    for (int64_t i = 0; i < x->n; i++) buf[i] = get_vec_float(x, i);
-    qsort(buf, (size_t)x->n, sizeof(double), compare_doubles);
+    bool select = x->n >= 1024, pos_zero = false, neg_zero = false;
+    bool ascending = true, descending = true;
+    if (!select) {
+        for (int64_t i=0; i<x->n; ++i) buf[i]=get_vec_float(x,i);
+    } else {
+        /* Preserve the existing sort for nonfinite and mixed signed-zero
+         * inputs, where equal-element ordering can affect the result. */
+        for (int64_t i = 0; i < x->n; i++) {
+            double v = buf[i] = get_vec_float(x, i);
+            if (!select) continue;
+            if (!isfinite(v)) select = false;
+            if (v == 0.0) {
+                if (signbit(v)) neg_zero = true; else pos_zero = true;
+                if (pos_zero && neg_zero) select = false;
+            }
+            if (i) {
+                if (v < buf[i-1]) ascending = false;
+                if (v > buf[i-1]) descending = false;
+            }
+        }
+    }
+    const size_t rank = (size_t)x->n / 2;
+    if (select && descending && !ascending) {
+        /* Reverse the median pair only; no need to reorder the copy. */
+        const size_t opposite = (size_t)x->n - 1 - rank;
+        double t = buf[rank]; buf[rank] = buf[opposite]; buf[opposite] = t;
+    } else if (select && !ascending) {
+        select_median_rank(buf, (size_t)x->n, rank);
+        if (!(x->n % 2)) {
+            double lower = buf[0];
+            for (size_t i = 1; i < rank; ++i)
+                if (buf[i] > lower) lower = buf[i];
+            buf[rank-1] = lower;
+        }
+    } else if (!select) {
+        qsort(buf, (size_t)x->n, sizeof(double), compare_doubles);
+    }
     double res;
     if (x->n % 2 == 1) {
         res = buf[x->n / 2];
