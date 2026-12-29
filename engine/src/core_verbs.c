@@ -395,11 +395,51 @@ static double compensated_vector_sum(K x) {
     return isfinite(acc) ? acc + residual : acc;
 }
 
+/* Scale finite inputs by a power of two after an overflowing reduction.
+ * Separately accumulate subnormal-scale inputs so scaling cannot erase a
+ * tiny residual when huge observations subsequently cancel. */
+typedef struct {
+    double high, tiny, lo, hi;
+    int exponent;
+} scaled_reduction;
+
+static bool finite_scaled_reduction(K x, scaled_reduction *out) {
+    out->lo = INFINITY; out->hi = -INFINITY;
+    (void)frexp((double)x->n, &out->exponent);
+    double high = 0.0, correction = 0.0, tiny = 0.0, tinyCorrection = 0.0;
+    double threshold = ldexp(DBL_MIN, out->exponent);
+    for (int64_t i = 0; i < x->n; ++i) {
+        double value = get_vec_float(x, i);
+        if (!isfinite(value)) return false;
+        out->lo = fmin(out->lo, value);
+        out->hi = fmax(out->hi, value);
+        if (fabs(value) < threshold) {
+            double next = tiny + value;
+            tinyCorrection += fabs(tiny) >= fabs(value)
+                ? (tiny - next) + value : (value - next) + tiny;
+            tiny = next;
+        } else {
+            double unit = ldexp(value, -out->exponent);
+            double next = high + unit;
+            correction += fabs(high) >= fabs(unit)
+                ? (high - next) + unit : (unit - next) + high;
+            high = next;
+        }
+    }
+    out->high = high + correction;
+    out->tiny = tiny + tinyCorrection;
+    return true;
+}
+
 K v_sum(K x) {
     if (!x) return kerror("type");
     if (is_numeric_atom(x)) return r1(x);
     if (is_numeric_vec(x)) {
-        return kf(compensated_vector_sum(x));
+        double sum = compensated_vector_sum(x);
+        if (isfinite(sum)) return kf(sum);
+        scaled_reduction scaled;
+        if (!finite_scaled_reduction(x, &scaled)) return kf(sum);
+        return kf(ldexp(scaled.high, scaled.exponent) + scaled.tiny);
     }
     return kerror("type");
 }
@@ -411,36 +451,13 @@ K v_avg(K x) {
         if (x->n == 0) return kf(0.0);
         double sum = compensated_vector_sum(x);
         if (isfinite(sum)) return kf(sum / (double)x->n);
-        /* The average of finite observations is bounded by their extrema
-         * even when the unscaled sum overflows. Keep IEEE behavior for
-         * nonfinite inputs, and retain the original fast path otherwise. */
-        double lo = INFINITY, hi = -INFINITY;
-        int exponent;
-        (void)frexp((double)x->n, &exponent);
-        double high = 0.0, correction = 0.0;
-        double tiny = 0.0, tinyCorrection = 0.0;
-        double threshold = ldexp(DBL_MIN, exponent);
-        for (int64_t i = 0; i < x->n; ++i) {
-            double value = get_vec_float(x, i);
-            if (!isfinite(value)) return kf(sum / (double)x->n);
-            lo = fmin(lo, value);
-            hi = fmax(hi, value);
-            if (fabs(value) < threshold) {
-                double next = tiny + value;
-                tinyCorrection += fabs(tiny) >= fabs(value)
-                    ? (tiny - next) + value : (value - next) + tiny;
-                tiny = next;
-            } else {
-                double unit = ldexp(value, -exponent);
-                double next = high + unit;
-                correction += fabs(high) >= fabs(unit)
-                    ? (high - next) + unit : (unit - next) + high;
-                high = next;
-            }
-        }
-        double average = (high + correction) * (ldexp(1.0, exponent) / (double)x->n)
-            + (tiny + tinyCorrection) / (double)x->n;
-        return kf(fmin(hi, fmax(lo, average)));
+        /* The average of finite observations is bounded by their extrema,
+         * even when an unscaled intermediate overflows. */
+        scaled_reduction scaled;
+        if (!finite_scaled_reduction(x, &scaled)) return kf(sum / (double)x->n);
+        double average = scaled.high * (ldexp(1.0, scaled.exponent) / (double)x->n)
+            + scaled.tiny / (double)x->n;
+        return kf(fmin(scaled.hi, fmax(scaled.lo, average)));
     }
     return kerror("type");
 }
