@@ -72,6 +72,28 @@ static void test_reduction_cancellation(void) {
     puts("  PASS: Cancellation and IEEE exceptional reductions verified.");
 }
 
+static void test_finite_sum_after_intermediate_overflow(void) {
+    K x = ktn(KF_VEC, 5);
+    const double tiny = nextafter(0.0, 1.0);
+    const double cases[][5] = {
+        {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX, 10.0},
+        {-DBL_MAX, -DBL_MAX, DBL_MAX, DBL_MAX, -10.0},
+        {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX, tiny},
+        {DBL_MAX, DBL_MAX, -DBL_MAX, 0.0, 0.0},
+        {-DBL_MAX, -DBL_MAX, DBL_MAX, 0.0, 0.0},
+        {DBL_MAX, DBL_MAX, 0.0, 0.0, 0.0}
+    };
+    const double expected[] = {10.0, -10.0, tiny, DBL_MAX, -DBL_MAX, INFINITY};
+    for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i) {
+        memcpy(kF(x), cases[i], sizeof cases[i]);
+        K result = v_sum(x);
+        assert(result->f == expected[i]);
+        r0(result);
+    }
+    r0(x);
+    puts("  PASS: Finite sums recover after intermediate overflow, preserving tiny residuals.");
+}
+
 static void test_finite_average_with_overflowing_sum(void) {
     K x = ktn(KF_VEC, 2);
     kF(x)[0] = DBL_MAX; kF(x)[1] = DBL_MAX;
@@ -349,6 +371,7 @@ int main(void) {
     test_reductions_and_stats();
     test_reduction_cancellation();
     test_finite_average_with_overflowing_sum();
+    test_finite_sum_after_intermediate_overflow();
     test_variance_and_deviation_scaled_residuals();
     test_even_median_finite_extremes();
     test_bounded_integer_median();
