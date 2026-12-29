@@ -245,6 +245,53 @@ static double median_reference(const int64_t *values, size_t n) {
     return out;
 }
 
+static void test_wide_median_selection(void) {
+    uint32_t state = 0xe5159a3u;
+    const size_t lengths[] = {1,2,31,1023,1024,1025,2048,2049,65536};
+    for (size_t j=0; j<sizeof lengths/sizeof lengths[0]; ++j) {
+        size_t n=lengths[j];
+        for (int shape=0; shape<12; ++shape) {
+            K x=ktn(KF_VEC,(int64_t)n);
+            double *reference=malloc(n*sizeof(*reference));
+            double *original=malloc(n*sizeof(*original));
+            assert(reference && original);
+            for(size_t i=0; i<n; ++i) {
+                state=state*1664525u+1013904223u;
+                double v=0.0;
+                switch(shape) {
+                case 0: v=(double)state/3.0; break;
+                case 1: v=(double)i+0.25; break;
+                case 2: v=(double)(n-i)+0.25; break;
+                case 3: v=(double)(i%7)+0.25; break;
+                case 4: v=(double)(i<=n/2?i:n-i)+0.25; break;
+                case 5: v=-3.0; break;
+                case 6: v=i%2? DBL_MAX:-DBL_MAX; break;
+                case 7: v=(double)(i%5)*nextafter(0.0,1.0); break;
+                case 8: v=i%2? -0.0:0.0; break;
+                case 9: v=i%7? (double)state:INFINITY; break;
+                case 10: v=i%7? (double)state:NAN; break;
+                default: v=DBL_MAX; break;
+                }
+                reference[i]=original[i]=kF(x)[i]=v;
+            }
+            qsort(reference,n,sizeof(*reference),median_reference_compare);
+            double a=reference[(n-1)/2], b=reference[n/2], expected=b;
+            if (!(n%2)) {
+                double sum=a+b;
+                expected=isfinite(sum)||!isfinite(a)||!isfinite(b)
+                    ? 0.5*sum : 0.5*a+0.5*b;
+            }
+            K result=v_med(x);
+            assert(result->t==KF_ATOM);
+            assert((isnan(expected)&&isnan(result->f)) ||
+                   (expected==result->f && (expected!=0.0 || signbit(expected)==signbit(result->f))));
+            assert(memcmp(original,kF(x),n*sizeof(*original))==0);
+            r0(result);r0(x);free(reference);free(original);
+        }
+    }
+    puts("  PASS: Wide medians match sorted oracle for 108 shapes, preserving input bytes.");
+}
+
 static void test_bounded_integer_median(void) {
     uint32_t state = 0x13579bdfu;
     const int64_t starts[] = {-1000,0,INT64_MIN,INT64_MAX-255,9007199254740992LL};
@@ -427,6 +474,7 @@ int main(void) {
     test_variance_and_deviation_scaled_residuals();
     test_even_median_finite_extremes();
     test_bounded_integer_median();
+    test_wide_median_selection();
     test_ipc_roundtrip();
     test_eval_parser();
     test_timestamp_extremes();
