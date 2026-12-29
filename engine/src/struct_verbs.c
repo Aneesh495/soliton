@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "soliton/q.h"
 #include "soliton/eval.h"
 
@@ -405,9 +406,99 @@ K v_join(K x, K y) {
     return res;
 }
 
+typedef struct { int64_t key, first; } FindPair;
+
+static int compare_find_pair(const void* a, const void* b) {
+    const FindPair* l = a;
+    const FindPair* r = b;
+    if (l->key != r->key) return l->key < r->key ? -1 : 1;
+    return (l->first > r->first) - (l->first < r->first);
+}
+
+/* Batch integer find keeps exact signed keys and the earliest original index.
+ * Small requests avoid the cost of building a temporary sorted index. */
+static K find_long_vector(K x, K y) {
+    K result = ktn(KJ_VEC, y->n);
+    FindPair* index = NULL;
+    if (x->n >= 256 && y->n >= 256 &&
+        (uint64_t)x->n <= SIZE_MAX / sizeof(FindPair)) {
+        index = malloc((size_t)x->n * sizeof(FindPair));
+    }
+    if (index) {
+        for (int64_t i = 0; i < x->n; ++i)
+            index[i] = (FindPair){kJ(x)[i], i};
+        qsort(index, (size_t)x->n, sizeof(FindPair), compare_find_pair);
+        for (int64_t j = 0; j < y->n; ++j) {
+            int64_t lo = 0, hi = x->n, key = kJ(y)[j];
+            while (lo < hi) {
+                int64_t mid = lo + (hi - lo) / 2;
+                if (index[mid].key < key) lo = mid + 1;
+                else hi = mid;
+            }
+            kJ(result)[j] = lo < x->n && index[lo].key == key ? index[lo].first : x->n;
+        }
+        free(index);
+    } else {
+        for (int64_t j = 0; j < y->n; ++j) {
+            int64_t i = 0;
+            while (i < x->n && kJ(x)[i] != kJ(y)[j]) ++i;
+            kJ(result)[j] = i;
+        }
+    }
+    return result;
+}
+
+typedef struct { double key; int64_t first; } FindFloatPair;
+
+static int compare_find_float_pair(const void* a, const void* b) {
+    const FindFloatPair* l = a;
+    const FindFloatPair* r = b;
+    if (l->key < r->key) return -1;
+    if (l->key > r->key) return 1;
+    return (l->first > r->first) - (l->first < r->first);
+}
+
+/* NaN never matches under the existing scalar equality rule. Signed zeros
+ * compare equal; infinities are ordinary ordered endpoints. */
+static K find_float_vector(K x, K y) {
+    K result = ktn(KJ_VEC, y->n);
+    FindFloatPair* index = NULL;
+    if (x->n >= 256 && y->n >= 256 &&
+        (uint64_t)x->n <= SIZE_MAX / sizeof(FindFloatPair))
+        index = malloc((size_t)x->n * sizeof(FindFloatPair));
+    if (index) {
+        int64_t count = 0;
+        for (int64_t i = 0; i < x->n; ++i)
+            if (!isnan(kF(x)[i])) index[count++] = (FindFloatPair){kF(x)[i], i};
+        qsort(index, (size_t)count, sizeof(FindFloatPair), compare_find_float_pair);
+        for (int64_t j = 0; j < y->n; ++j) {
+            double key = kF(y)[j];
+            int64_t lo = 0, hi = count;
+            if (!isnan(key)) {
+                while (lo < hi) {
+                    int64_t mid = lo + (hi - lo) / 2;
+                    if (index[mid].key < key) lo = mid + 1;
+                    else hi = mid;
+                }
+            } else lo = count;
+            kJ(result)[j] = lo < count && index[lo].key == key ? index[lo].first : x->n;
+        }
+        free(index);
+    } else {
+        for (int64_t j = 0; j < y->n; ++j) {
+            int64_t i = 0;
+            while (i < x->n && kF(x)[i] != kF(y)[j]) ++i;
+            kJ(result)[j] = i;
+        }
+    }
+    return result;
+}
+
 K v_find(K x, K y) {
     if (!x || !y) return kerror("type");
     if (x->t < 0) return kerror("type");
+    if (x->t == KJ_VEC && y->t == KJ_VEC) return find_long_vector(x, y);
+    if (x->t == KF_VEC && y->t == KF_VEC) return find_float_vector(x, y);
     for (int64_t i = 0; i < x->n; i++) {
         if (x->t == KS_VEC && y->t == KS_ATOM) {
             if (kS(x)[i] == y->s) return kj(i);
