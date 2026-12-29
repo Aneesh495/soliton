@@ -361,6 +361,58 @@ static void test_variance_and_deviation_scaled_residuals(void) {
     puts("  PASS: Finite variance/deviation, tiny and equal huge values.");
 }
 
+
+static void test_batch_integer_find(void) {
+    const int64_t base = INT64_C(9007199254740992);
+    const int sizes[] = {0,1,31,256,2048};
+    const int probes[] = {0,1,7,32,128,256};
+    for(size_t a=0;a<sizeof sizes/sizeof sizes[0];++a)
+    for(size_t b=0;b<sizeof probes/sizeof probes[0];++b) {
+        int n=sizes[a], m=probes[b];
+        K x=ktn(KJ_VEC,n), y=ktn(KJ_VEC,m);
+        for(int i=0;i<n;++i) kJ(x)[i]=base+(i*37%503);
+        if(n>3){kJ(x)[0]=INT64_MIN;kJ(x)[1]=INT64_MAX;kJ(x)[3]=INT64_MIN;}
+        for(int j=0;j<m;++j) kJ(y)[j]=base+(j*29%503);
+        if(m>3){kJ(y)[0]=INT64_MIN;kJ(y)[1]=INT64_MAX;kJ(y)[2]=base+900;kJ(y)[3]=INT64_MIN;}
+        K result=v_find(x,y);
+        assert(result->t==KJ_VEC && result->n==m);
+        for(int j=0;j<m;++j) {
+            int64_t i=0;
+            while(i<n && kJ(x)[i]!=kJ(y)[j])++i;
+            assert(kJ(result)[j]==i);
+            K atom=kj(kJ(y)[j]), scalar=v_find(x,atom);
+            assert(scalar->t==KJ_ATOM && scalar->j==i);
+            r0(atom);r0(scalar);
+        }
+        r0(result);r0(y);r0(x);
+    }
+    for(size_t a=0;a<sizeof sizes/sizeof sizes[0];++a)
+    for(size_t b=0;b<sizeof probes/sizeof probes[0];++b) {
+        int n=sizes[a], m=probes[b];
+        K x=ktn(KF_VEC,n), y=ktn(KF_VEC,m);
+        for(int i=0;i<n;++i) kF(x)[i]=(double)(i*37%503)-250.0;
+        if(n>4){kF(x)[0]=NAN;kF(x)[1]=-0.0;kF(x)[2]=0.0;kF(x)[3]=INFINITY;kF(x)[4]=-INFINITY;}
+        for(int j=0;j<m;++j) kF(y)[j]=(double)(j*29%503)-250.0;
+        if(m>4){kF(y)[0]=NAN;kF(y)[1]=0.0;kF(y)[2]=-0.0;kF(y)[3]=INFINITY;kF(y)[4]=-INFINITY;}
+        K result=v_find(x,y);
+        assert(result->t==KJ_VEC && result->n==m);
+        for(int j=0;j<m;++j) {
+            int64_t i=0;
+            while(i<n && kF(x)[i]!=kF(y)[j])++i;
+            assert(kJ(result)[j]==i);
+            K atom=kf(kF(y)[j]), scalar=v_find(x,atom);
+            assert(scalar->t==KJ_ATOM && scalar->j==i);
+            r0(atom);r0(scalar);
+        }
+        r0(result);r0(y);r0(x);
+    }
+    Env* env=env_new(NULL);
+    K parsed=q_eval_string(env,"10 20 10 ? 10 30");
+    assert(parsed->t==KJ_VEC && parsed->n==2 && kJ(parsed)[0]==0 && kJ(parsed)[1]==3);
+    r0(parsed);env_free(env);
+    puts("  PASS: Batch numeric find matches literal and scalar first-index oracles for 60 shapes and q parser.");
+}
+
 int main(void) {
     k_mem_init();
     printf("=========================================\n");
@@ -381,6 +433,7 @@ int main(void) {
     test_timestamp_rejects_normalized_invalid_fields();
     test_exact_integer_displacements();
     test_integer_comparison_precision();
+    test_batch_integer_find();
     
     printf("=========================================\n");
     printf("ALL ENGINE TESTS PASSED SUCCESSFULLY!\n");
