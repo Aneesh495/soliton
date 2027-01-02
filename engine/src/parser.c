@@ -312,6 +312,43 @@ static K parse_expr(Lexer* lex, Env* env) {
     
     K left = parse_atom_or_vec(lex, env);
     if (left->t == XE_ERR) return left;
+
+    if (left->t == XF_LAMBDA &&
+        (lex->curr.type == TOK_LBRACKET || lex->curr.type == TOK_INT || lex->curr.type == TOK_FLOAT ||
+         lex->curr.type == TOK_STRING || lex->curr.type == TOK_SYMBOL || lex->curr.type == TOK_IDENT ||
+         lex->curr.type == TOK_LPAREN || lex->curr.type == TOK_LBRACE)) {
+        int bracketed = lex->curr.type == TOK_LBRACKET;
+        if (bracketed) lexer_next(lex);
+        K arg = parse_expr(lex, env);
+        if (bracketed && lex->curr.type == TOK_LBRACKET) {
+            /* unreachable */
+        }
+        if (arg->t == XE_ERR) {
+            r0(left);
+            return arg;
+        }
+        if (bracketed) {
+            if (lex->curr.type != TOK_RBRACKET) {
+                r0(left);
+                r0(arg);
+                return kerror("syntax");
+            }
+            lexer_next(lex);
+        }
+        const char* body = left->lambda.body ? left->lambda.body : "";
+        while (*body == ' ' || *body == '\t' || *body == '\n') body++;
+        if (*body == '[') {
+            const char* close = strchr(body, ']');
+            if (close) body = close + 1;
+        }
+        Env* local = env_new(env);
+        env_set(local, sn("x", 1), r1(arg));
+        K res = q_eval_string(local, body);
+        env_free(local);
+        r0(left);
+        r0(arg);
+        return res;
+    }
     
     if (lex->curr.type == TOK_VERB) {
         char verb = lex->curr.cval;
