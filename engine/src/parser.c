@@ -316,6 +316,10 @@ static K parse_expr(Lexer* lex, Env* env) {
     if (lex->curr.type == TOK_VERB) {
         char verb = lex->curr.cval;
         lexer_next(lex);
+        if (lex->curr.type == TOK_EOF || lex->curr.type == TOK_SEMI || lex->curr.type == TOK_RPAREN) {
+            r0(left);
+            return kerror("syntax");
+        }
         K right = parse_expr(lex, env);
         K res;
         switch (verb) {
