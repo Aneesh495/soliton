@@ -17,6 +17,10 @@ static void print_k(K x) {
         printf("'%s\n", x->s);
         return;
     }
+    if (x->t == XF_LAMBDA) {
+        printf("{%s}\n", x->lambda.body ? x->lambda.body : "");
+        return;
+    }
     if (x->t == XT_TABLE) {
         table_print(x, 25);
         return;
