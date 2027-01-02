@@ -120,9 +120,18 @@ Token lexer_next(Lexer* lex) {
     if (isdigit((unsigned char)c) || (c == '-' && isdigit((unsigned char)peek_char(lex)))) {
         size_t start = lex->pos - 1;
         bool is_float = false;
-        while (lex->pos < lex->len && (isdigit((unsigned char)lex->src[lex->pos]) || lex->src[lex->pos] == '.' || lex->src[lex->pos] == 'e' || lex->src[lex->pos] == 'E')) {
+        while (lex->pos < lex->len && (isdigit((unsigned char)lex->src[lex->pos]) || lex->src[lex->pos] == '.')) {
             if (lex->src[lex->pos] == '.') is_float = true;
             lex->pos++;
+        }
+        if (lex->pos < lex->len && (lex->src[lex->pos] == 'e' || lex->src[lex->pos] == 'E')) {
+            size_t exp = lex->pos + 1;
+            if (exp < lex->len && (lex->src[exp] == '+' || lex->src[exp] == '-')) exp++;
+            if (exp < lex->len && isdigit((unsigned char)lex->src[exp])) {
+                is_float = true;
+                lex->pos = exp;
+                while (lex->pos < lex->len && isdigit((unsigned char)lex->src[lex->pos])) lex->pos++;
+            }
         }
         tok.len = lex->pos - start;
         char num_buf[64];
