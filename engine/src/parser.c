@@ -137,6 +137,32 @@ Token lexer_next(Lexer* lex) {
                 tok.ival = atoll(num_buf);
             }
         }
+        if (lex->pos < lex->len && lex->src[lex->pos] == 'b' && !is_float) {
+            int boolean = 1;
+            for (size_t i = 0; i < tok.len; i++) {
+                char d = lex->src[start + i];
+                if (d != '0' && d != '1') boolean = 0;
+            }
+            if (boolean && tok.len > 0) {
+                lex->pos++;
+                tok.type = TOK_BOOL;
+                tok.text = &lex->src[start];
+                tok.len = lex->pos - start;
+            }
+        }
+        if (lex->pos < lex->len && lex->src[lex->pos] == 'b' && !is_float) {
+            int boolean = 1;
+            for (size_t i = 0; i < tok.len; i++) {
+                char d = lex->src[start + i];
+                if (d != '0' && d != '1') boolean = 0;
+            }
+            if (boolean && tok.len > 0) {
+                lex->pos++;
+                tok.type = TOK_BOOL;
+                tok.text = &lex->src[start];
+                tok.len = lex->pos - start;
+            }
+        }
         lex->curr = tok;
         return tok;
     }
@@ -240,6 +266,26 @@ static K parse_atom_or_vec(Lexer* lex, Env* env) {
         return ks(s);
     }
     
+    if (lex->curr.type == TOK_BOOL) {
+        size_t digits = lex->curr.len - 1;
+        const char* text = lex->curr.text;
+        lexer_next(lex);
+        if (digits == 1) return kb(text[0] == '1');
+        K vec = ktn(KB_VEC, (int64_t)digits);
+        for (size_t i = 0; i < digits; i++) kG(vec)[i] = (unsigned char)(text[i] == '1');
+        return vec;
+    }
+
+    if (lex->curr.type == TOK_BOOL) {
+        size_t digits = lex->curr.len - 1;
+        const char* text = lex->curr.text;
+        lexer_next(lex);
+        if (digits == 1) return kb(text[0] == '1');
+        K vec = ktn(KB_VEC, (int64_t)digits);
+        for (size_t i = 0; i < digits; i++) kG(vec)[i] = (unsigned char)(text[i] == '1');
+        return vec;
+    }
+
     if (lex->curr.type == TOK_STRING) {
         K str = kpn(lex->curr.text, (int64_t)lex->curr.len);
         lexer_next(lex);

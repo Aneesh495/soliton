@@ -59,6 +59,11 @@ static void print_k(K x) {
         printf("\n");
         return;
     }
+    if (x->t == KB_VEC) {
+        for (int64_t i = 0; i < x->n; i++) printf("%d", kG(x)[i] ? 1 : 0);
+        printf("b\n");
+        return;
+    }
     if (x->t == KF_VEC) {
         for (int64_t i = 0; i < x->n; i++) {
             printf("%.6f", kF(x)[i]);

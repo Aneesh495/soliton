@@ -40,7 +40,8 @@ typedef enum {
     TOK_RBRACE,
     TOK_SEMI,
     TOK_COLON,
-    TOK_COMMA
+    TOK_COMMA,
+    TOK_BOOL
 } TokenType;
 
 typedef struct {
