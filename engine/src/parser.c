@@ -265,7 +265,12 @@ static K parse_atom_or_vec(Lexer* lex, Env* env) {
     if (lex->curr.type == TOK_LPAREN) {
         lexer_next(lex);
         K res = parse_expr(lex, env);
-        if (lex->curr.type == TOK_RPAREN) lexer_next(lex);
+        if (res->t == XE_ERR) return res;
+        if (lex->curr.type != TOK_RPAREN) {
+            r0(res);
+            return kerror("syntax");
+        }
+        lexer_next(lex);
         return res;
     }
     
