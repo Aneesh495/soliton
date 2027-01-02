@@ -120,9 +120,18 @@ Token lexer_next(Lexer* lex) {
     if (isdigit((unsigned char)c) || (c == '-' && isdigit((unsigned char)peek_char(lex)))) {
         size_t start = lex->pos - 1;
         bool is_float = false;
-        while (lex->pos < lex->len && (isdigit((unsigned char)lex->src[lex->pos]) || lex->src[lex->pos] == '.' || lex->src[lex->pos] == 'e' || lex->src[lex->pos] == 'E')) {
+        while (lex->pos < lex->len && (isdigit((unsigned char)lex->src[lex->pos]) || lex->src[lex->pos] == '.')) {
             if (lex->src[lex->pos] == '.') is_float = true;
             lex->pos++;
+        }
+        if (lex->pos < lex->len && (lex->src[lex->pos] == 'e' || lex->src[lex->pos] == 'E')) {
+            size_t exp = lex->pos + 1;
+            if (exp < lex->len && (lex->src[exp] == '+' || lex->src[exp] == '-')) exp++;
+            if (exp < lex->len && isdigit((unsigned char)lex->src[exp])) {
+                is_float = true;
+                lex->pos = exp;
+                while (lex->pos < lex->len && isdigit((unsigned char)lex->src[lex->pos])) lex->pos++;
+            }
         }
         tok.len = lex->pos - start;
         char num_buf[64];
@@ -353,6 +362,10 @@ static K parse_expr(Lexer* lex, Env* env) {
     if (lex->curr.type == TOK_VERB) {
         char verb = lex->curr.cval;
         lexer_next(lex);
+        if (lex->curr.type == TOK_EOF || lex->curr.type == TOK_SEMI || lex->curr.type == TOK_RPAREN) {
+            r0(left);
+            return kerror("syntax");
+        }
         K right = parse_expr(lex, env);
         K res;
         switch (verb) {
