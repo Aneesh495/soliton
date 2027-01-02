@@ -313,8 +313,8 @@ static K parse_expr(Lexer* lex, Env* env) {
     K left = parse_atom_or_vec(lex, env);
     if (left->t == XE_ERR) return left;
     
-    if (lex->curr.type == TOK_VERB) {
-        char verb = lex->curr.cval;
+    if (lex->curr.type == TOK_VERB || lex->curr.type == TOK_COMMA) {
+        char verb = lex->curr.type == TOK_COMMA ? ',' : lex->curr.cval;
         lexer_next(lex);
         if (lex->curr.type == TOK_EOF || lex->curr.type == TOK_SEMI || lex->curr.type == TOK_RPAREN) {
             r0(left);
