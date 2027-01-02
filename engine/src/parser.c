@@ -108,7 +108,13 @@ Token lexer_next(Lexer* lex) {
             }
         }
         size_t slen = lex->pos - start;
-        if (lex->pos < lex->len) lex->pos++; /* skip closing quote */
+        if (lex->pos >= lex->len) {
+            tok.type = TOK_ERROR;
+            tok.len = 0;
+            lex->curr = tok;
+            return tok;
+        }
+        lex->pos++; /* skip closing quote */
         tok.type = TOK_STRING;
         tok.len = slen;
         tok.text = &lex->src[start];
@@ -307,6 +313,7 @@ static K parse_atom_or_vec(Lexer* lex, Env* env) {
         return lam;
     }
     
+    if (lex->curr.type == TOK_ERROR) return kerror("syntax");
     return kerror("syntax");
 }
 
