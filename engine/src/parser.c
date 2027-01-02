@@ -274,7 +274,12 @@ static K parse_atom_or_vec(Lexer* lex, Env* env) {
     if (lex->curr.type == TOK_LPAREN) {
         lexer_next(lex);
         K res = parse_expr(lex, env);
-        if (lex->curr.type == TOK_RPAREN) lexer_next(lex);
+        if (res->t == XE_ERR) return res;
+        if (lex->curr.type != TOK_RPAREN) {
+            r0(res);
+            return kerror("syntax");
+        }
+        lexer_next(lex);
         return res;
     }
     
@@ -353,6 +358,10 @@ static K parse_expr(Lexer* lex, Env* env) {
     if (lex->curr.type == TOK_VERB) {
         char verb = lex->curr.cval;
         lexer_next(lex);
+        if (lex->curr.type == TOK_EOF || lex->curr.type == TOK_SEMI || lex->curr.type == TOK_RPAREN) {
+            r0(left);
+            return kerror("syntax");
+        }
         K right = parse_expr(lex, env);
         K res;
         switch (verb) {
